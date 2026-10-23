@@ -9,5 +9,5 @@ First, we look at the classes we need to make:
 - ResourceManager: the one holding all the resources, responsible for handing out Resources especially when many processes compete for the same resources.
 - WorkloadGenerator: the one holding all the processes, responsible for generating and terminating processes. 
 The class diagram is shown below:
-![Class Diagram](document/class_diagram.png)
+![Class Diagram](class_diagram.png)
 
