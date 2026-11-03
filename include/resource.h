@@ -12,8 +12,8 @@ typedef struct {
 } Resource;
 
 Resource* create_resource(int id);
-void destroy_resource(Resource* resource);
-void lock(Resource* resource);
-void unlock(Resource* resource);
+int destroy_resource(Resource* resource);
+int lock(Resource* resource);
+int unlock(Resource* resource);
 
 #endif // RESOURCE_H
