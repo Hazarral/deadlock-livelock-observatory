@@ -7,7 +7,7 @@
 
 typedef struct WaitForGraph {
     //adj[owner][waiter] = 1 means the waiter is waiting for owner
-    int adj[MAX_THREADS][MAX_THREADS];
+    bool adj[MAX_THREADS][MAX_THREADS];
     //mutex protecting graph operations
     //basically protecting it from concurrent access
     pthread_mutex_t wfgLock;
