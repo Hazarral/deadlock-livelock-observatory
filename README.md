@@ -19,3 +19,19 @@ The output at the moment of writing this (2026/11/03, 8:42PM) is
 Welcome to Deadlock-Livelock Observatory :3
 
 ```
+
+# Tests
+To add new tests, follow these steps:
+- Add your test file in `tests/`
+- Write the test using assert for simplicity (until we need more complicated methods)
+- Add this executable under its own name in CMake testing section
+
+To build the test, use the same method:
+```bash
+cmake --build build
+```
+
+And to run them, use ctest:
+```bash
+ctest --test-dir build --output-on-failure
+```
