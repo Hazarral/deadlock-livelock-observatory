@@ -14,14 +14,14 @@ typedef struct WaitForGraph {
 } WaitForGraph;
 
 //initialize and destroy graph
-bool wfg_init(WaitForGraph* wfg);
+WaitForGraph* wfg_init(void);
 void wfg_destroy(WaitForGraph* wfg);
 
 //dependency management
 void wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid);
 void wfg_remove_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid);
-void wfg_clear(WaitForGraph* wfg, int waiter_tid); //clearing the waiter
+int wfg_clear(WaitForGraph* wfg, int waiter_tid); //clearing the waiter
 
 //deadlock detection
-bool wfg_detect_cycle(WaitForGraph* wfg, int* cycle_path, int* path_length, int path_capacity);
+int wfg_detect_cycle(WaitForGraph* wfg, int* cycle_path, int* path_length, int path_capacity);
 #endif // WFG_H

@@ -2,9 +2,9 @@
 #include <errno.h>
 #include <stdio.h>
 
-#include <resource.h>
-#include <constants.h>
-#include <wfg.h>
+#include "resource.h"
+#include "constants.h"
+#include "wfg.h"
 
 void test_create_resource(void) {
     Resource* resource = create_resource(42);
@@ -63,122 +63,105 @@ void test_null_resource(void) {
 }
 
 void test_init_destroy() {
-    WaitForGraph wfg;
+    WaitForGraph* wfg = wfg_init();
+    assert(wfg != NULL);
 
-    assert(wfg_init(&wfg) == true);
-    wfg_destroy(&wfg);
+    wfg_destroy(wfg);
     printf("[PASS] init_destroy\n");
 }
 
 void test_no_cycle() {
-    WaitForGraph wfg;
+    WaitForGraph* wfg = wfg_init();
     int path[MAX_THREADS + 1];
     int path_length = 0;
 
-    assert(wfg_init(&wfg));
+    assert(wfg != NULL);
 
-    // 0 -> 1 -> 2
-    wfg_add_dependency(&wfg, 0, 1);
-    wfg_add_dependency(&wfg, 1, 2);
+    wfg_add_dependency(wfg, 0, 1);
+    wfg_add_dependency(wfg, 1, 2);
 
-    assert(wfg_detect_cycle(&wfg, path, &path_length,
-                           MAX_THREADS + 1) == false);
+    assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == 0);
 
-    wfg_destroy(&wfg);
-
+    wfg_destroy(wfg);
     printf("[PASS] no_cycle\n");
 }
 
 void test_simple_cycle() {
-    WaitForGraph wfg;
+    WaitForGraph* wfg = wfg_init();
     int path[MAX_THREADS + 1];
     int path_length = 0;
 
-    assert(wfg_init(&wfg));
+    assert(wfg != NULL);
 
-    // 0 -> 1 -> 2 -> 0
-    wfg_add_dependency(&wfg, 0, 1);
-    wfg_add_dependency(&wfg, 1, 2);
-    wfg_add_dependency(&wfg, 2, 0);
+    wfg_add_dependency(wfg, 0, 1);
+    wfg_add_dependency(wfg, 1, 2);
+    wfg_add_dependency(wfg, 2, 0);
 
-    assert(wfg_detect_cycle(&wfg, path, &path_length,
-                           MAX_THREADS + 1) == true);
+    assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
     assert(path_length == 4);
-
-    // Check that the cycle starts and ends at the same node
     assert(path[0] == path[path_length - 1]);
 
-    wfg_destroy(&wfg);
-
+    wfg_destroy(wfg);
     printf("[PASS] simple_cycle\n");
 }
 
 void test_self_cycle() {
-    WaitForGraph wfg;
+    WaitForGraph* wfg = wfg_init();
     int path[MAX_THREADS + 1];
     int path_length = 0;
 
-    assert(wfg_init(&wfg));
+    assert(wfg != NULL);
 
-    // 0 -> 0
-    wfg_add_dependency(&wfg, 0, 0);
+    wfg_add_dependency(wfg, 0, 0);
 
-    assert(wfg_detect_cycle(&wfg, path, &path_length,
-                           MAX_THREADS + 1) == true);
+    assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
     assert(path_length == 2);
     assert(path[0] == 0);
     assert(path[1] == 0);
 
-    wfg_destroy(&wfg);
-
+    wfg_destroy(wfg);
     printf("[PASS] self_cycle\n");
 }
 
 void test_remove_dependency() {
-    WaitForGraph wfg;
+    WaitForGraph* wfg = wfg_init();
     int path[MAX_THREADS + 1];
     int path_length = 0;
 
-    assert(wfg_init(&wfg));
+    assert(wfg != NULL);
 
-    // Create a cycle
-    wfg_add_dependency(&wfg, 0, 1);
-    wfg_add_dependency(&wfg, 1, 0);
+    wfg_add_dependency(wfg, 0, 1);
+    wfg_add_dependency(wfg, 1, 0);
 
-    assert(wfg_detect_cycle(&wfg, path, &path_length,
-                           MAX_THREADS + 1) == true);
+    assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
-    // Remove one edge
-    wfg_remove_dependency(&wfg, 0, 1);
+    wfg_remove_dependency(wfg, 0, 1);
 
-    assert(wfg_detect_cycle(&wfg, path, &path_length,
-                           MAX_THREADS + 1) == false);
+    assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == 0);
 
-    wfg_destroy(&wfg);
-
+    wfg_destroy(wfg);
     printf("[PASS] remove_dependency\n");
 }
 
 void test_clear() {
-    WaitForGraph wfg;
+    WaitForGraph* wfg = wfg_init();
     int path[MAX_THREADS + 1];
     int path_length = 0;
 
-    assert(wfg_init(&wfg));
+    assert(wfg != NULL);
 
-    wfg_add_dependency(&wfg, 0, 1);
-    wfg_add_dependency(&wfg, 1, 0);
+    wfg_add_dependency(wfg, 0, 1);
+    wfg_add_dependency(wfg, 1, 0);
 
-    assert(wfg_detect_cycle(&wfg, path, &path_length,
-                           MAX_THREADS + 1) == true);
-    wfg_clear(&wfg, 0);
+    assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
-    assert(wfg_detect_cycle(&wfg, path, &path_length,
-                           MAX_THREADS + 1) == false);
+    wfg_clear(wfg, 0);
 
-    wfg_destroy(&wfg);
+    assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == 0);
+
+    wfg_destroy(wfg);
     printf("[PASS] clear\n");
 }
 
