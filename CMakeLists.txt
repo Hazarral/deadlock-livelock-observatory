@@ -10,24 +10,62 @@ file(GLOB_RECURSE SOURCE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c"
 )
 
-add_executable(deadlock_livelock_observatory
-    ${SOURCE_FILES}
-)
-
-target_include_directories(deadlock_livelock_observatory PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+list(REMOVE_ITEM SOURCE_FILES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/main.c"
 )
 
 find_package(Threads REQUIRED)
 
-target_link_libraries(deadlock_livelock_observatory PRIVATE
+add_library(project_core STATIC
+    ${SOURCE_FILES}
+)
+
+target_include_directories(project_core PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(project_core PUBLIC
     Threads::Threads
 )
 
-if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(deadlock_livelock_observatory PRIVATE
-        -Wall -Wextra -Wpedantic
+add_executable(deadlock_livelock_observatory
+    src/main.c
+)
+
+target_link_libraries(deadlock_livelock_observatory PRIVATE
+    project_core
+)
+
+function(enable_warnings TARGET_NAME)
+    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(${TARGET_NAME} PRIVATE
+            -Wall -Wextra -Wpedantic
+        )
+    elseif(MSVC)
+        target_compile_options(${TARGET_NAME} PRIVATE /W4)
+    endif()
+endfunction()
+
+enable_warnings(deadlock_livelock_observatory)
+enable_warnings(project_core)
+
+
+include(CTest)
+
+if(BUILD_TESTING)
+    # Add any new test as a new executable
+    add_executable(test_resource
+        tests/test_resource.c
     )
-elseif(MSVC)
-    target_compile_options(deadlock_livelock_observatory PRIVATE /W4)
+
+    target_link_libraries(test_resource PRIVATE
+        project_core
+    )
+
+    enable_warnings(test_resource)
+
+    add_test(
+        NAME ResourceTests
+        COMMAND test_resource
+    )
 endif()
