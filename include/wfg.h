@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 #include <pthread.h>
-#include "constants.h"
+#include <constants.h>
 
 typedef struct WaitForGraph {
     //adj[owner][waiter] = 1 means the waiter is waiting for owner
@@ -14,7 +14,7 @@ typedef struct WaitForGraph {
 } WaitForGraph;
 
 //initialize and destroy graph
-void wfg_init(WaitForGraph* wfg);
+bool wfg_init(WaitForGraph* wfg);
 void wfg_destroy(WaitForGraph* wfg);
 
 //dependency management
