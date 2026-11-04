@@ -5,7 +5,7 @@
 #include <resource.h>
 #include <constants.h>
 
-void test_create_resource(void) {
+static void test_create_resource(void) {
     Resource* resource = create_resource(42);
 
     assert(resource != NULL);
@@ -16,7 +16,7 @@ void test_create_resource(void) {
     assert(result == 0);
 }
 
-void test_destroy_resource(void) {
+static void test_destroy_resource(void) {
     Resource* resource = create_resource(1);
 
     assert(resource != NULL);
@@ -28,7 +28,7 @@ void test_destroy_resource(void) {
     assert(null_result == EINVAL);
 }
 
-void test_lock_unlock(void) {
+static void test_lock_unlock(void) {
     Resource* resource = create_resource(1);
 
     assert(resource != NULL);
@@ -43,7 +43,7 @@ void test_lock_unlock(void) {
     assert(destroy_result == 0);
 }
 
-void test_null_resource(void) {
+static void test_null_resource(void) {
     int lock_result = lock(NULL);
     int unlock_result = unlock(NULL);
     int destroy_result = destroy_resource(NULL);
@@ -55,11 +55,18 @@ void test_null_resource(void) {
 
 int main(void) {
     test_create_resource();
-    test_destroy_resource();
-    test_lock_unlock();
-    test_null_resource();
+    printf("PASS test_create_resource\n");
 
-    printf("All resource tests passed!\n");
+    test_destroy_resource();
+    printf("PASS test_destroy_resource\n");
+    
+    test_lock_unlock();
+    printf("PASS test_lock_unlock\n");
+
+    test_null_resource();
+    printf("PASS test_null_resource\n");
+
+    printf("All unit resource tests passed!\n");
 
     return 0;
 }
