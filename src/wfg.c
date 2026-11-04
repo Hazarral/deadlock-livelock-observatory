@@ -1,6 +1,6 @@
 #include <stdio.h>
 #include <string.h>
-#include "wfg.h"
+#include <wfg.h>
 
 //will implement later
 static bool dfs(WaitForGraph* wfg, int current, int* visited, int* in_stack, int* path, int* path_length, int path_capacity) {}
