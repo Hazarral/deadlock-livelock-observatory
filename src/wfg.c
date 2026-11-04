@@ -63,7 +63,6 @@ WaitForGraph* wfg_init(void) {
 
     //mutex generation, if error occurs, then free newly allocated memory
     if (pthread_mutex_init(&wfg->wfgLock, NULL) != 0) {
-        printf("pthread_mutex_init error\n");
         free(wfg);
         return NULL;
     }
