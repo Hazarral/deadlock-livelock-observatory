@@ -78,10 +78,10 @@ void test_no_cycle() {
     assert(wfg_init(&wfg));
 
     // 0 -> 1 -> 2
-    wfg_addDependency(&wfg, 0, 1);
-    wfg_addDependency(&wfg, 1, 2);
+    wfg_add_dependency(&wfg, 0, 1);
+    wfg_add_dependency(&wfg, 1, 2);
 
-    assert(wfg_detectCycle(&wfg, path, &path_length,
+    assert(wfg_detect_cycle(&wfg, path, &path_length,
                            MAX_THREADS + 1) == false);
 
     wfg_destroy(&wfg);
@@ -97,11 +97,11 @@ void test_simple_cycle() {
     assert(wfg_init(&wfg));
 
     // 0 -> 1 -> 2 -> 0
-    wfg_addDependency(&wfg, 0, 1);
-    wfg_addDependency(&wfg, 1, 2);
-    wfg_addDependency(&wfg, 2, 0);
+    wfg_add_dependency(&wfg, 0, 1);
+    wfg_add_dependency(&wfg, 1, 2);
+    wfg_add_dependency(&wfg, 2, 0);
 
-    assert(wfg_detectCycle(&wfg, path, &path_length,
+    assert(wfg_detect_cycle(&wfg, path, &path_length,
                            MAX_THREADS + 1) == true);
 
     assert(path_length == 4);
@@ -122,9 +122,9 @@ void test_self_cycle() {
     assert(wfg_init(&wfg));
 
     // 0 -> 0
-    wfg_addDependency(&wfg, 0, 0);
+    wfg_add_dependency(&wfg, 0, 0);
 
-    assert(wfg_detectCycle(&wfg, path, &path_length,
+    assert(wfg_detect_cycle(&wfg, path, &path_length,
                            MAX_THREADS + 1) == true);
 
     assert(path_length == 2);
@@ -144,16 +144,16 @@ void test_remove_dependency() {
     assert(wfg_init(&wfg));
 
     // Create a cycle
-    wfg_addDependency(&wfg, 0, 1);
-    wfg_addDependency(&wfg, 1, 0);
+    wfg_add_dependency(&wfg, 0, 1);
+    wfg_add_dependency(&wfg, 1, 0);
 
-    assert(wfg_detectCycle(&wfg, path, &path_length,
+    assert(wfg_detect_cycle(&wfg, path, &path_length,
                            MAX_THREADS + 1) == true);
 
     // Remove one edge
-    wfg_removeDependency(&wfg, 0, 1);
+    wfg_remove_dependency(&wfg, 0, 1);
 
-    assert(wfg_detectCycle(&wfg, path, &path_length,
+    assert(wfg_detect_cycle(&wfg, path, &path_length,
                            MAX_THREADS + 1) == false);
 
     wfg_destroy(&wfg);
@@ -168,14 +168,14 @@ void test_clear() {
 
     assert(wfg_init(&wfg));
 
-    wfg_addDependency(&wfg, 0, 1);
-    wfg_addDependency(&wfg, 1, 0);
+    wfg_add_dependency(&wfg, 0, 1);
+    wfg_add_dependency(&wfg, 1, 0);
 
-    assert(wfg_detectCycle(&wfg, path, &path_length,
+    assert(wfg_detect_cycle(&wfg, path, &path_length,
                            MAX_THREADS + 1) == true);
     wfg_clear(&wfg, 0);
 
-    assert(wfg_detectCycle(&wfg, path, &path_length,
+    assert(wfg_detect_cycle(&wfg, path, &path_length,
                            MAX_THREADS + 1) == false);
 
     wfg_destroy(&wfg);

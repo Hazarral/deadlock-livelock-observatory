@@ -71,7 +71,7 @@ void wfg_destroy(WaitForGraph* wfg) {
     }
 }
 
-void wfg_addDependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
+void wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
     if (wfg == NULL || waiter_tid < 0 || waiter_tid >= MAX_THREADS || owner_tid < 0 || owner_tid >= MAX_THREADS) return;
 
     if (pthread_mutex_lock(&wfg->wfgLock) != 0) {
@@ -84,7 +84,7 @@ void wfg_addDependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
         return;
     }
 }
-void wfg_removeDependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
+void wfg_remove_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
     if (wfg == NULL || waiter_tid < 0 || waiter_tid >= MAX_THREADS || owner_tid < 0 || owner_tid >= MAX_THREADS) return;
 
     if (pthread_mutex_lock(&wfg->wfgLock) != 0) {
@@ -114,7 +114,7 @@ void wfg_clear(WaitForGraph* wfg, int waiter_tid) {
         return;
     }
 }
-bool wfg_detectCycle(WaitForGraph* wfg, int* cycle_path, int* path_length, int path_capacity) {
+bool wfg_detect_cycle(WaitForGraph* wfg, int* cycle_path, int* path_length, int path_capacity) {
     //validating
     if (wfg == NULL || cycle_path == NULL || path_length == NULL || path_capacity <= 0) return false;
 
