@@ -18,8 +18,8 @@ WaitForGraph* wfg_init(void);
 int wfg_destroy(WaitForGraph* wfg);
 
 //dependency management
-void wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid);
-void wfg_remove_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid);
+int wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid);
+int wfg_remove_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid);
 int wfg_clear(WaitForGraph* wfg, int waiter_tid); //clearing the waiter
 
 //deadlock detection

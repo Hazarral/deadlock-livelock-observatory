@@ -19,13 +19,13 @@ static bool dfs(WaitForGraph* wfg, int current, int* visited, int* in_stack, int
     //in this function current is the waiter and we have to find the owners which current is waiting for
 
     for (int owner = 0; owner < MAX_THREADS; owner++) {
-        if (wfg->adj[owner][current] == true) { // current -> owner
-            if (visited[owner] == false) {
+        if (wfg->adj[owner][current]) { // current -> owner
+            if (!visited[owner]) {
                 //if owner hasn't been visited yet, continue to dfs
                 if (dfs(wfg, owner, visited, in_stack, path, path_length, path_capacity)) {
                     return true;
                 }
-            } else if (in_stack[owner] == true) {
+            } else if (in_stack[owner]) {
                 //if found the owner in stack, record it into path
                 int start = 0;
                 while (start < *path_length && path[start] != owner) {
@@ -79,27 +79,40 @@ int wfg_destroy(WaitForGraph* wfg) {
     return 0;
 }
 
-void wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
+int wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
     if (wfg == NULL || waiter_tid < 0 || waiter_tid >= MAX_THREADS || owner_tid < 0 || owner_tid >= MAX_THREADS) return;
 
-    if (pthread_mutex_lock(&wfg->wfgLock) != 0) {
-        return;
+    int err = pthread_mutex_lock(&wfg->wfgLock);
+    if (err != 0) {
+        return err;
     }
+
     wfg->adj[owner_tid][waiter_tid] = true;
-    if (pthread_mutex_unlock(&wfg->wfgLock) != 0) {
-        return;
+
+    err = pthread_mutex_unlock(&wfg->wfgLock);
+    if (err != 0) {
+        return err;
     }
+
+    return 0;
 }
-void wfg_remove_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
+
+int wfg_remove_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
     if (wfg == NULL || waiter_tid < 0 || waiter_tid >= MAX_THREADS || owner_tid < 0 || owner_tid >= MAX_THREADS) return;
 
-    if (pthread_mutex_lock(&wfg->wfgLock) != 0) {
-        return;
+    int err = pthread_mutex_lock(&wfg->wfgLock);
+    if (err != 0) {
+        return err;
     }
+
     wfg->adj[owner_tid][waiter_tid] = false;
-    if (pthread_mutex_unlock(&wfg->wfgLock) != 0) {
-        return;
+
+    err = pthread_mutex_unlock(&wfg->wfgLock);
+    if (err != 0) {
+        return err;
     }
+
+    return 0;
 }
 
 int wfg_clear(WaitForGraph* wfg, int waiter_tid) {
@@ -109,14 +122,17 @@ int wfg_clear(WaitForGraph* wfg, int waiter_tid) {
     if (err != 0) {
         return err;
     }
+
     //waiter thread shall give up waiting for resources
     for (int owner = 0; owner < MAX_THREADS; owner++) {
         wfg->adj[owner][waiter_tid] = false;
     }
+
     err = pthread_mutex_unlock(&wfg->wfgLock);
     if (err != 0) {
         return err;
     }
+
     return 0;
 }
 
@@ -134,7 +150,7 @@ int wfg_detect_cycle(WaitForGraph* wfg, int* cycle_path, int* path_length, int p
         return err;
     }
     for (int i = 0; i < MAX_THREADS; i++) {
-        if (visited[i] == false) {
+        if (!visited[i]) {
             *path_length = 0; //resetting to 0 for every single new DFS
 
             if (dfs(wfg, i, visited, in_stack, cycle_path, path_length, path_capacity)) {
