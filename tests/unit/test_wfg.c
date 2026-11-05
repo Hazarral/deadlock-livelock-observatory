@@ -105,7 +105,7 @@ void test_remove_dependency() {
 
     assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
-    int result = wfg_remove_dependency(wfg, 0, 1);
+    result = wfg_remove_dependency(wfg, 0, 1);
     assert(result == 0);
 
     assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == 0);
