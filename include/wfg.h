@@ -15,7 +15,7 @@ typedef struct WaitForGraph {
 
 //initialize and destroy graph
 WaitForGraph* wfg_init(void);
-void wfg_destroy(WaitForGraph* wfg);
+int wfg_destroy(WaitForGraph* wfg);
 
 //dependency management
 void wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid);

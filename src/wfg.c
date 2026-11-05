@@ -2,7 +2,7 @@
 #include <string.h>
 #include <errno.h>
 #include <stdlib.h>
-#include "wfg.h"
+#include <wfg.h>
 
 //refer to: https://www.geeksforgeeks.org/dsa/depth-first-search-or-dfs-for-a-graph/
 static bool dfs(WaitForGraph* wfg, int current, int* visited, int* in_stack, int* path, int* path_length, int path_capacity) {
@@ -69,12 +69,14 @@ WaitForGraph* wfg_init(void) {
     return wfg;
 }
 
-void wfg_destroy(WaitForGraph* wfg) {
-    if (wfg == NULL) return;
-    if (pthread_mutex_destroy(&wfg->wfgLock) != 0) {
-        return;
+int wfg_destroy(WaitForGraph* wfg) {
+    if (wfg == NULL) return EINVAL;
+    int err = pthread_mutex_destroy(&wfg->wfgLock);
+    if (err != 0) {
+        return err;
     }
     free(wfg);
+    return 0;
 }
 
 void wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {

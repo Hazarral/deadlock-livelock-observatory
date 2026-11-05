@@ -55,7 +55,7 @@ include(CTest)
 if(BUILD_TESTING)
     # Add any new test as a new executable
     add_executable(test_resource
-        "tests/tests_(clanker_assisted).c"
+        "tests/unit/test_wfg.c"
     )
 
     target_link_libraries(test_resource PRIVATE

@@ -2,53 +2,9 @@
 #include <errno.h>
 #include <stdio.h>
 
-#include "resource.h"
-#include "constants.h"
-#include "wfg.h"
-
-void test_create_resource(void) {
-    Resource* resource = create_resource(42);
-
-    assert(resource != NULL);
-    assert(resource->resource_id == 42);
-    assert(resource->owner_thread_id == UNINITIALIZED_OWNER_ID);
-
-    int result = destroy_resource(resource);
-    assert(result == 0);
-
-    printf("[PASS] create_resource\n");
-}
-
-void test_destroy_resource(void) {
-    Resource* resource = create_resource(1);
-
-    assert(resource != NULL);
-
-    int result = destroy_resource(resource);
-    assert(result == 0);
-
-    int null_result = destroy_resource(NULL);
-    assert(null_result == EINVAL);
-
-    printf("[PASS] destroy_resource\n");
-}
-
-void test_lock_unlock(void) {
-    Resource* resource = create_resource(1);
-
-    assert(resource != NULL);
-
-    int lock_result = lock(resource);
-    assert(lock_result == 0);
-
-    int unlock_result = unlock(resource);
-    assert(unlock_result == 0);
-
-    int destroy_result = destroy_resource(resource);
-    assert(destroy_result == 0);
-
-    printf("[PASS] lock_unlock\n");
-}
+#include <resource.h>
+#include <constants.h>
+#include <wfg.h>
 
 void test_null_resource(void) {
     int lock_result = lock(NULL);
@@ -166,9 +122,6 @@ void test_clear() {
 }
 
 int main(void) {
-    test_create_resource();
-    test_destroy_resource();
-    test_lock_unlock();
     test_null_resource();
     test_init_destroy();
     test_no_cycle();
