@@ -80,7 +80,7 @@ int wfg_destroy(WaitForGraph* wfg) {
 }
 
 int wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
-    if (wfg == NULL || waiter_tid < 0 || waiter_tid >= MAX_THREADS || owner_tid < 0 || owner_tid >= MAX_THREADS) return;
+    if (wfg == NULL || waiter_tid < 0 || waiter_tid >= MAX_THREADS || owner_tid < 0 || owner_tid >= MAX_THREADS) return EINVAL;
 
     int err = pthread_mutex_lock(&wfg->wfgLock);
     if (err != 0) {
@@ -98,7 +98,7 @@ int wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
 }
 
 int wfg_remove_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
-    if (wfg == NULL || waiter_tid < 0 || waiter_tid >= MAX_THREADS || owner_tid < 0 || owner_tid >= MAX_THREADS) return;
+    if (wfg == NULL || waiter_tid < 0 || waiter_tid >= MAX_THREADS || owner_tid < 0 || owner_tid >= MAX_THREADS) return EINVAL;
 
     int err = pthread_mutex_lock(&wfg->wfgLock);
     if (err != 0) {
