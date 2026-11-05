@@ -33,8 +33,11 @@ void test_no_cycle() {
 
     assert(wfg != NULL);
 
-    wfg_add_dependency(wfg, 0, 1);
-    wfg_add_dependency(wfg, 1, 2);
+    int result = wfg_add_dependency(wfg, 0, 1);
+    assert(result == 0);
+
+    result = wfg_add_dependency(wfg, 1, 2);
+    assert(result == 0);
 
     assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == 0);
 
@@ -49,9 +52,14 @@ void test_simple_cycle() {
 
     assert(wfg != NULL);
 
-    wfg_add_dependency(wfg, 0, 1);
-    wfg_add_dependency(wfg, 1, 2);
-    wfg_add_dependency(wfg, 2, 0);
+    int result = wfg_add_dependency(wfg, 0, 1);
+    assert(result == 0);
+
+    result = wfg_add_dependency(wfg, 1, 2);
+    assert(result == 0);
+
+    result = wfg_add_dependency(wfg, 2, 0);
+    assert(result == 0);
 
     assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
@@ -69,7 +77,8 @@ void test_self_cycle() {
 
     assert(wfg != NULL);
 
-    wfg_add_dependency(wfg, 0, 0);
+    int result = wfg_add_dependency(wfg, 0, 0);
+    assert(result == 0);
 
     assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
@@ -88,12 +97,16 @@ void test_remove_dependency() {
 
     assert(wfg != NULL);
 
-    wfg_add_dependency(wfg, 0, 1);
-    wfg_add_dependency(wfg, 1, 0);
+    int result = wfg_add_dependency(wfg, 0, 1);
+    assert(result == 0);
+
+    result = wfg_add_dependency(wfg, 1, 0);
+    assert(result == 0);
 
     assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
-    wfg_remove_dependency(wfg, 0, 1);
+    int result = wfg_remove_dependency(wfg, 0, 1);
+    assert(result == 0);
 
     assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == 0);
 
@@ -108,8 +121,11 @@ void test_clear() {
 
     assert(wfg != NULL);
 
-    wfg_add_dependency(wfg, 0, 1);
-    wfg_add_dependency(wfg, 1, 0);
+    int result = wfg_add_dependency(wfg, 0, 1);
+    assert(result == 0);
+
+    result = wfg_add_dependency(wfg, 1, 0);
+    assert(result == 0);
 
     assert(wfg_detect_cycle(wfg, path, &path_length, MAX_THREADS + 1) == EDEADLK);
 
