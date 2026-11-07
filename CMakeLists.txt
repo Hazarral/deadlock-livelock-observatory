@@ -28,10 +28,6 @@ target_link_libraries(project_core PUBLIC
     Threads::Threads
 )
 
-add_executable(deadlock_livelock_observatory
-    src/main.c
-)
-
 target_link_libraries(deadlock_livelock_observatory PRIVATE
     project_core
 )
@@ -67,5 +63,20 @@ if(BUILD_TESTING)
     add_test(
         NAME ResourceTests
         COMMAND test_resource
+    )
+
+    add_executable(test_worker
+        "tests/unit/test_worker.c"
+    )
+
+    target_link_libraries(test_worker PRIVATE
+        project_core
+    )
+
+    enable_warnings(test_worker)
+
+    add_test(
+        NAME WorkerTests
+        COMMAND test_worker
     )
 endif()
