@@ -54,18 +54,46 @@ include(CTest)
 
 if(BUILD_TESTING)
     # Add any new test as a new executable
-    add_executable(test_resource
-        "tests/unit/test_wfg.c"
+    add_executable(unit_test_wfg
+        tests/unit/test_wfg.c
     )
 
-    target_link_libraries(test_resource PRIVATE
+    add_executable(unit_test_resource
+        tests/unit/test_resource.c
+    )
+
+    add_executable(integration_test_resource
+        tests/integration/test_resource.c
+    )
+
+    target_link_libraries(unit_test_wfg PRIVATE
         project_core
     )
 
-    enable_warnings(test_resource)
+    target_link_libraries(unit_test_resource PRIVATE
+        project_core
+    )
+
+    target_link_libraries(integration_test_resource PRIVATE
+        project_core
+    )
+
+    enable_warnings(unit_test_wfg)
+    enable_warnings(unit_test_resource)
+    enable_warnings(integration_test_resource)
 
     add_test(
-        NAME ResourceTests
-        COMMAND test_resource
+        NAME UnitWfgTests
+        COMMAND unit_test_wfg
+    )
+
+    add_test(
+        NAME UnitResourceTests
+        COMMAND unit_test_resource
+    )
+
+    add_test(
+        NAME IntegrationResourceTests
+        COMMAND integration_test_resource
     )
 endif()
