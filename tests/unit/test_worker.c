@@ -5,10 +5,10 @@
 #include <resource.h>
 #include <constants.h>
 #include <wfg.h>
-#include <allocation_policy.h>
 #include <resource_manager.h>
 #include <workload_generator.h>
 #include <worker.h>
+#include <allocation_policy.h>
 
 /*
  * File created by CLion on 7/11/2026

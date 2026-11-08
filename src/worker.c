@@ -35,6 +35,13 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
 
             case OP_WORK:
                 for (int unit = 0; unit < op->work_units; unit++) {
+                    if (!worker->running) {
+                        return EINTR;
+                    }
+                    struct timespec ts = { 0, 1 * 1000 * 1000L }; // 1ms
+                    if (nanosleep(&ts, NULL) != 0 && errno != EINTR) {
+                        return EINVAL;
+                    }
                 }
                 break;
 
