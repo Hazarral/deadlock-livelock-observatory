@@ -49,7 +49,6 @@ endfunction()
 enable_warnings(deadlock_livelock_observatory)
 enable_warnings(project_core)
 
-
 include(CTest)
 
 if(BUILD_TESTING)
