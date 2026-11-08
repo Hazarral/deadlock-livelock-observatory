@@ -28,6 +28,10 @@ target_link_libraries(project_core PUBLIC
     Threads::Threads
 )
 
+add_executable(deadlock_livelock_observatory
+        src/main.c
+)
+
 target_link_libraries(deadlock_livelock_observatory PRIVATE
     project_core
 )
