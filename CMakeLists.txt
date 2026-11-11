@@ -46,19 +46,52 @@ function(enable_warnings TARGET_NAME)
     endif()
 endfunction()
 
+add_executable(resource_manager_demo
+    examples/resource_manager_demo.c
+)
+
+target_link_libraries(resource_manager_demo PRIVATE
+    project_core
+)
+
 enable_warnings(deadlock_livelock_observatory)
 enable_warnings(project_core)
+enable_warnings(resource_manager_demo)
 
 include(CTest)
 
 if(BUILD_TESTING)
     # Add any new test as a new executable
+    add_executable(unit_test_wfg
+        tests/unit/test_wfg.c
+    )
+
     add_executable(unit_test_resource
         tests/unit/test_resource.c
     )
 
     add_executable(integration_test_resource
         tests/integration/test_resource.c
+    )
+
+    add_executable(unit_test_resource_manager
+        tests/unit/test_resource_manager.c
+    )
+
+    add_executable(integration_test_resource_manager
+        tests/integration/test_resource_manager.c
+    )
+
+    target_link_libraries(unit_test_resource_manager PRIVATE
+        project_core
+    )
+
+    target_link_libraries(integration_test_resource_manager PRIVATE
+        project_core
+    )
+
+    target_link_libraries(unit_test_wfg PRIVATE
+        project_core
     )
 
     target_link_libraries(unit_test_resource PRIVATE
@@ -69,8 +102,26 @@ if(BUILD_TESTING)
         project_core
     )
 
+    enable_warnings(unit_test_wfg)
     enable_warnings(unit_test_resource)
     enable_warnings(integration_test_resource)
+    enable_warnings(unit_test_resource_manager)
+    enable_warnings(integration_test_resource_manager)
+
+    add_test(
+        NAME UnitResourceManagerTests
+        COMMAND unit_test_resource_manager
+    )
+
+    add_test(
+        NAME IntegrationResourceManagerTests
+        COMMAND integration_test_resource_manager
+    )
+
+    add_test(
+        NAME UnitWfgTests
+        COMMAND unit_test_wfg
+    )
 
     add_test(
         NAME UnitResourceTests
