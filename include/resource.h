@@ -5,7 +5,7 @@
 
 //owner_thread_id is supplied by the managers later
 
-typedef struct {
+typedef struct Resource {
     int resource_id;
     pthread_mutex_t mutex;
     int owner_thread_id;
