@@ -8,29 +8,11 @@
 #include <resource_manager.h>
 #include <workload_generator.h>
 #include <worker.h>
-#include <allocation_policy.h>
 
 /*
  * File created by CLion on 7/11/2026
  * GLM-5.3 generated this test file.
  */
-
-//ResourceManager is a dummy component, the policy only needs to exist
-static int dummy_request(struct ResourceManager* rm, int thread_id, int resource_id) {
-    (void)rm;
-    (void)thread_id;
-    (void)resource_id;
-    return 0;
-}
-
-static int dummy_release(struct ResourceManager* rm, int thread_id, int resource_id) {
-    (void)rm;
-    (void)thread_id;
-    (void)resource_id;
-    return 0;
-}
-
-static AllocationPolicy dummy_policy = { dummy_request, dummy_release };
 
 static WaitForGraph* make_wfg(void) {
     WaitForGraph* wfg = wfg_init();
@@ -39,8 +21,14 @@ static WaitForGraph* make_wfg(void) {
 }
 
 static ResourceManager* make_rm(WaitForGraph* wfg) {
-    ResourceManager* rm = rm_init(wfg, &dummy_policy);
+    ResourceManager* rm = rm_create(16, NULL, wfg);
     assert(rm != NULL);
+
+    //Scenarios use the shared resource and the low-traffic resource range
+    for (int id = WG_SHARED_RESOURCE; id < WG_LOW_RESOURCE_BASE + WG_ACTIVE_THREADS; id++) {
+        assert(rm_add_resource(rm, id) == 0);
+    }
+
     return rm;
 }
 
