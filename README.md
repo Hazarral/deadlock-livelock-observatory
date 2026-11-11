@@ -25,13 +25,21 @@ To add new tests, follow these steps:
 - Add your test file in `tests/`
 - Write the test using assert for simplicity (until we need more complicated methods)
 - Add this executable under its own name in CMake testing section
+- Link it to the `project_core` library
+- Enable warnings for it via the custom `enable_warnings()` function
+- Add test
 
 To build the test, use the same method:
 ```bash
 cmake --build build
 ```
 
-And to run them, use ctest:
+And to run them with actual stderr output, use ctest:
 ```bash
 ctest --test-dir build --output-on-failure
+```
+
+For a more verbose output which displays the custom printf messages in the main function of the test files, use:
+```bash
+ctest --test-dir build --verbose
 ```
