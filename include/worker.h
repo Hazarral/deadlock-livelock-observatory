@@ -16,7 +16,8 @@ typedef struct Worker {
     bool running;
 } Worker;
 
-int worker_init(Worker* worker, int thread_id, WorkloadGenerator* generator);
+// allocates a worker, returns NULL on failure, release it with worker_destroy
+Worker* worker_init(int thread_id, WorkloadGenerator* generator);
 int worker_start(Worker* worker);
 int worker_run(Worker* worker);
 int worker_stop(Worker* worker);

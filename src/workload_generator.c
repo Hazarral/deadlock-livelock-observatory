@@ -1,4 +1,5 @@
 #include <workload_generator.h>
+#include <constants.h>
 #include <stdlib.h>
 #include <errno.h>
 
@@ -112,7 +113,7 @@ static int wg_build_low_traffic(WorkloadGenerator* wg) {
         ops[1] = wg_make_op(OP_WORK, resource, WG_WORK_HEAVY);
         ops[2] = wg_make_op(OP_RELEASE, resource, 0);
 
-        const int err = wg_push_locked(wg, -1, ops, 3);
+        const int err = wg_push_locked(wg, UNINITIALIZED_OWNER_ID, ops, 3);
         if (err != 0) {
             return err;
         }
@@ -132,7 +133,7 @@ static int wg_build_high_traffic(WorkloadGenerator* wg) {
             ops[1] = wg_make_op(OP_WORK, WG_SHARED_RESOURCE, WG_WORK_LIGHT);
             ops[2] = wg_make_op(OP_RELEASE, WG_SHARED_RESOURCE, 0);
 
-            const int err = wg_push_locked(wg, -1, ops, 3);
+            const int err = wg_push_locked(wg, UNINITIALIZED_OWNER_ID, ops, 3);
             if (err != 0) {
                 return err;
             }
@@ -205,7 +206,7 @@ WorkloadTask* wg_fetch_next(WorkloadGenerator* wg, int thread_id) {
         return NULL;
     }
 
-    if (thread_id != -1 && (thread_id < 0 || thread_id >= MAX_THREADS)) {
+    if (thread_id != UNINITIALIZED_OWNER_ID && (thread_id < 0 || thread_id >= MAX_THREADS)) {
         return NULL;
     }
 
@@ -223,7 +224,7 @@ WorkloadTask* wg_fetch_next(WorkloadGenerator* wg, int thread_id) {
             continue;
         }
 
-        if (task->thread_id != -1 && task->thread_id != thread_id) {
+        if (task->thread_id != UNINITIALIZED_OWNER_ID && task->thread_id != thread_id) {
             continue;
         }
 

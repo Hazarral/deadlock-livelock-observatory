@@ -76,7 +76,7 @@ void test_fetch_thread_validation(void) {
     assert(wg_fetch_next(wg, MAX_THREADS) == NULL);
     //empty queue delivers nothing, no matter who asks
     assert(wg_fetch_next(wg, 0) == NULL);
-    assert(wg_fetch_next(wg, -1) == NULL);
+    assert(wg_fetch_next(wg, UNINITIALIZED_OWNER_ID) == NULL);
 
     assert(wg_destroy(wg) == 0);
     assert(rm_destroy(rm) == 0);
@@ -219,7 +219,7 @@ void test_low_traffic_no_contention(void) {
     int drained = 0;
     int seen_resources[1] = { 0 }; //bitmask over ids
     while ((task = wg_fetch_next(wg, 0)) != NULL) {
-        assert(task->thread_id == -1);
+        assert(task->thread_id == UNINITIALIZED_OWNER_ID);
         assert(task->op_count == 3);
 
         int resource = task->ops[0].resource_id;
@@ -252,7 +252,7 @@ void test_high_traffic_shared_resource(void) {
 
     int drained = 0;
     while ((task = wg_fetch_next(wg, 0)) != NULL) {
-        assert(task->thread_id == -1);
+        assert(task->thread_id == UNINITIALIZED_OWNER_ID);
         assert(task->op_count == 3);
 
         //every task fights over the same single resource
@@ -308,22 +308,23 @@ void test_worker_init_validation(void) {
     WaitForGraph* wfg = make_wfg();
     ResourceManager* rm = make_rm(wfg);
     WorkloadGenerator* wg = make_wg(rm);
-    Worker worker;
+    Worker* worker = NULL;
 
-    assert(worker_init(NULL, 0, wg) == EINVAL);
-    assert(worker_init(&worker, 0, NULL) == EINVAL);
-    assert(worker_init(&worker, -1, wg) == EINVAL);
-    assert(worker_init(&worker, MAX_THREADS, wg) == EINVAL);
+    assert(worker_init(0, NULL) == NULL);
+    assert(worker_init(UNINITIALIZED_OWNER_ID, wg) == NULL);
+    assert(worker_init(MAX_THREADS, wg) == NULL);
 
-    assert(worker_init(&worker, 3, wg) == 0);
-    assert(worker.thread_id == 3);
-    assert(worker.generator == wg);
-    assert(worker.retry == 0);
-    assert(worker.yield == 0);
-    assert(worker.has_made_progress == false);
-    assert(worker.started == false);
-    assert(worker.running == false);
+    worker = worker_init(3, wg);
+    assert(worker != NULL);
+    assert(worker->thread_id == 3);
+    assert(worker->generator == wg);
+    assert(worker->retry == 0);
+    assert(worker->yield == 0);
+    assert(worker->has_made_progress == false);
+    assert(worker->started == false);
+    assert(worker->running == false);
 
+    assert(worker_destroy(worker) == 0);
     assert(wg_destroy(wg) == 0);
     assert(rm_destroy(rm) == 0);
     assert(wfg_destroy(wfg) == 0);
@@ -334,19 +335,21 @@ void test_worker_run_without_scenario(void) {
     WaitForGraph* wfg = make_wfg();
     ResourceManager* rm = make_rm(wfg);
     WorkloadGenerator* wg = make_wg(rm);
-    Worker worker;
+    Worker* worker = NULL;
 
-    assert(worker_init(&worker, 0, wg) == 0);
+    worker = worker_init(0, wg);
+    assert(worker != NULL);
 
     //not running yet, the loop body must stay untouched
-    assert(worker_run(&worker) == 0);
-    assert(worker.has_made_progress == false);
+    assert(worker_run(worker) == 0);
+    assert(worker->has_made_progress == false);
 
     //running with an empty generator queue: immediate clean exit
-    worker.running = true;
-    assert(worker_run(&worker) == 0);
-    assert(worker.has_made_progress == false);
+    worker->running = true;
+    assert(worker_run(worker) == 0);
+    assert(worker->has_made_progress == false);
 
+    assert(worker_destroy(worker) == 0);
     assert(wg_destroy(wg) == 0);
     assert(rm_destroy(rm) == 0);
     assert(wfg_destroy(wfg) == 0);
@@ -357,25 +360,27 @@ void test_worker_executes_task_ops(void) {
     WaitForGraph* wfg = make_wfg();
     ResourceManager* rm = make_rm(wfg);
     WorkloadGenerator* wg = make_wg(rm);
-    Worker worker;
+    Worker* worker = NULL;
 
     assert(wg_generate_low_traffic(wg) == 0);
-    assert(worker_init(&worker, 0, wg) == 0);
+    worker = worker_init(0, wg);
+    assert(worker != NULL);
 
     //direct single-thread run, no start needed
-    worker.running = true;
-    assert(worker_run(&worker) == 0);
+    worker->running = true;
+    assert(worker_run(worker) == 0);
 
     //dummy manager serves every acquire, so the tasks land as progress
-    assert(worker.has_made_progress == true);
-    assert(worker.retry == 0);
-    assert(worker.yield == 0);
+    assert(worker->has_made_progress == true);
+    assert(worker->retry == 0);
+    assert(worker->yield == 0);
 
     //the whole queue got consumed
     for (int i = 0; i < wg->task_count; i++) {
         assert(wg->tasks[i].consumed == true);
     }
 
+    assert(worker_destroy(worker) == 0);
     assert(wg_destroy(wg) == 0);
     assert(rm_destroy(rm) == 0);
     assert(wfg_destroy(wfg) == 0);
@@ -386,14 +391,15 @@ void test_worker_targets_only_own_tasks(void) {
     WaitForGraph* wfg = make_wfg();
     ResourceManager* rm = make_rm(wfg);
     WorkloadGenerator* wg = make_wg(rm);
-    Worker worker;
+    Worker* worker = NULL;
 
     assert(wg_generate_deadlock(wg) == 0);
-    assert(worker_init(&worker, 1, wg) == 0);
+    worker = worker_init(1, wg);
+    assert(worker != NULL);
 
-    worker.running = true;
-    assert(worker_run(&worker) == 0);
-    assert(worker.has_made_progress == true);
+    worker->running = true;
+    assert(worker_run(worker) == 0);
+    assert(worker->has_made_progress == true);
 
     //tasks of the other workers remain untouched in the queue
     int others_left = 0;
@@ -407,6 +413,7 @@ void test_worker_targets_only_own_tasks(void) {
     }
     assert(others_left == (WG_ACTIVE_THREADS - 1) * WG_CYCLES);
 
+    assert(worker_destroy(worker) == 0);
     assert(wg_destroy(wg) == 0);
     assert(rm_destroy(rm) == 0);
     assert(wfg_destroy(wfg) == 0);
@@ -417,26 +424,24 @@ void test_worker_thread_lifecycle(void) {
     WaitForGraph* wfg = make_wfg();
     ResourceManager* rm = make_rm(wfg);
     WorkloadGenerator* wg = make_wg(rm);
-    Worker worker;
+    Worker* worker = NULL;
 
     assert(wg_generate_low_traffic(wg) == 0);
-    assert(worker_init(&worker, 2, wg) == 0);
+    worker = worker_init(2, wg);
+    assert(worker != NULL);
 
-    assert(worker_start(&worker) == 0);
-    assert(worker.started == true);
-    assert(worker.running == true);
+    assert(worker_start(worker) == 0);
+    assert(worker->started == true);
+    assert(worker->running == true);
 
     //starting an already running worker is a clean no-op
-    assert(worker_start(&worker) == 0);
+    assert(worker_start(worker) == 0);
 
-    assert(worker_stop(&worker) == 0);
-    assert(worker.running == false);
+    assert(worker_stop(worker) == 0);
+    assert(worker->running == false);
 
-    assert(worker_destroy(&worker) == 0);
-    assert(worker.started == false);
-
-    //destroy on a joined worker does nothing harmful
-    assert(worker_destroy(&worker) == 0);
+    //joins the thread and frees the worker
+    assert(worker_destroy(worker) == 0);
 
     assert(wg_destroy(wg) == 0);
     assert(rm_destroy(rm) == 0);

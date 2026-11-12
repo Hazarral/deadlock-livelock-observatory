@@ -141,8 +141,8 @@ static void test_null_and_invalid_arguments(void) {
     ResourceManager* rm = rm_create(0, NULL, NULL);
     assert(rm != NULL);
     assert(rm_add_resource(rm, 1) == 0);
-    assert(rm_acquire(rm, -1, 1) == EINVAL);
-    assert(rm_release(rm, -1, 1) == EINVAL);
+    assert(rm_acquire(rm, UNINITIALIZED_OWNER_ID, 1) == EINVAL);
+    assert(rm_release(rm, UNINITIALIZED_OWNER_ID, 1) == EINVAL);
     assert(rm_destroy(rm) == 0);
 
     printf("[PASS] null_and_invalid_arguments\n");

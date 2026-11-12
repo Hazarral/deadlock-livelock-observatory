@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <stdlib.h>
 #include <worker.h>
 #include <resource_manager.h>
 
@@ -102,13 +103,18 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
     return 0;
 }
 
-int worker_init(Worker* worker, int thread_id, WorkloadGenerator* generator) {
-    if (worker == NULL || generator == NULL) {
-        return EINVAL;
+Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
+    if (generator == NULL) {
+        return NULL;
     }
 
     if (thread_id < 0 || thread_id >= MAX_THREADS) {
-        return EINVAL;
+        return NULL;
+    }
+
+    Worker* worker = malloc(sizeof(Worker));
+    if (worker == NULL) {
+        return NULL;
     }
 
     worker->thread_id = thread_id;
@@ -120,7 +126,7 @@ int worker_init(Worker* worker, int thread_id, WorkloadGenerator* generator) {
     worker->started = false;
     worker->running = false;
 
-    return 0;
+    return worker;
 }
 
 int worker_start(Worker* worker) {
@@ -195,5 +201,7 @@ int worker_destroy(Worker* worker) {
         worker->started = false;
     }
 
+    //worker_init allocated the struct, so it is released here
+    free(worker);
     return 0;
 }
