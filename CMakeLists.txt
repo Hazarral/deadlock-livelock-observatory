@@ -82,6 +82,10 @@ if(BUILD_TESTING)
         tests/integration/test_resource_manager.c
     )
 
+    add_executable(unit_test_worker
+        tests/unit/test_worker.c
+    )
+
     target_link_libraries(unit_test_resource_manager PRIVATE
         project_core
     )
@@ -91,6 +95,10 @@ if(BUILD_TESTING)
     )
 
     target_link_libraries(unit_test_wfg PRIVATE
+        project_core
+    )
+
+    target_link_libraries(unit_test_worker PRIVATE
         project_core
     )
 
@@ -107,6 +115,7 @@ if(BUILD_TESTING)
     enable_warnings(integration_test_resource)
     enable_warnings(unit_test_resource_manager)
     enable_warnings(integration_test_resource_manager)
+    enable_warnings(unit_test_worker)
 
     add_test(
         NAME UnitResourceManagerTests
@@ -121,6 +130,11 @@ if(BUILD_TESTING)
     add_test(
         NAME UnitWfgTests
         COMMAND unit_test_wfg
+    )
+
+    add_test(
+        NAME UnitWorkerTests
+        COMMAND unit_test_worker
     )
 
     add_test(

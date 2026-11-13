@@ -1,0 +1,207 @@
+#include <errno.h>
+#include <stdlib.h>
+#include <worker.h>
+#include <resource_manager.h>
+
+//nanosleep is POSIX, and CMAKE_C_EXTENSIONS is OFF
+#define _POSIX_C_SOURCE 200809L
+
+static void* worker_routine(void* arg) {
+    //the exit code is carried through worker state, the pthread result is not used
+    worker_run((Worker*)arg);
+    return NULL;
+}
+
+//Remember what this task has taken so an interrupted task can give it all back
+static void worker_remember_held(int* held, int* held_count, int resource_id) {
+    if (*held_count < MAX_TASK_OPS) {
+        held[*held_count] = resource_id;
+        (*held_count)++;
+    }
+}
+
+static void worker_forget_held(int* held, int* held_count, int resource_id) {
+    for (int i = *held_count - 1; i >= 0; i--) {
+        if (held[i] == resource_id) {
+            for (int j = i; j < *held_count - 1; j++) {
+                held[j] = held[j + 1];
+            }
+            (*held_count)--;
+            return;
+        }
+    }
+}
+
+static void worker_release_all(ResourceManager* rm, int thread_id, int* held, int* held_count) {
+    //Reverse order mirrors normal unwinding and releases the innermost resource first
+    while (*held_count > 0) {
+        (*held_count)--;
+        (void)rm_release(rm, thread_id, held[*held_count]);
+    }
+}
+
+static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
+    ResourceManager* rm = worker->generator->rm;
+    if (rm == NULL) {
+        return EINVAL;
+    }
+
+    int held[MAX_TASK_OPS];
+    int held_count = 0;
+
+    for (int i = 0; i < task->op_count; i++) {
+        if (!worker->running) {
+            worker_release_all(rm, worker->thread_id, held, &held_count);
+            return EINTR;
+        }
+
+        const TaskOp* op = &task->ops[i];
+        int res;
+
+        switch (op->type) {
+            case OP_ACQUIRE:
+                res = rm_acquire(rm, worker->thread_id, op->resource_id);
+                if (res != 0) {
+                    worker->retry++;
+                    worker->yield++;
+                    continue;
+                }
+                worker_remember_held(held, &held_count, op->resource_id);
+                worker->yield = 0;
+                break;
+
+            case OP_WORK:
+                for (int unit = 0; unit < op->work_units; unit++) {
+                    if (!worker->running) {
+                        worker_release_all(rm, worker->thread_id, held, &held_count);
+                        return EINTR;
+                    }
+                    struct timespec ts = { 0, 1 * 1000 * 1000L }; // 1ms
+                    if (nanosleep(&ts, NULL) != 0 && errno != EINTR) {
+                        worker_release_all(rm, worker->thread_id, held, &held_count);
+                        return EINVAL;
+                    }
+                }
+                break;
+
+            case OP_RELEASE:
+                res = rm_release(rm, worker->thread_id, op->resource_id);
+                if (res != 0) {
+                    worker_release_all(rm, worker->thread_id, held, &held_count);
+                    return res;
+                }
+                worker_forget_held(held, &held_count, op->resource_id);
+                break;
+
+            default:
+                worker_release_all(rm, worker->thread_id, held, &held_count);
+                return EINVAL;
+        }
+    }
+
+    worker->has_made_progress = true;
+    return 0;
+}
+
+Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
+    if (generator == NULL) {
+        return NULL;
+    }
+
+    if (thread_id < 0 || thread_id >= MAX_THREADS) {
+        return NULL;
+    }
+
+    Worker* worker = malloc(sizeof(Worker));
+    if (worker == NULL) {
+        return NULL;
+    }
+
+    worker->thread_id = thread_id;
+    worker->generator = generator;
+    worker->retry = 0;
+    worker->yield = 0;
+    worker->has_made_progress = false;
+    worker->thread = 0;
+    worker->started = false;
+    worker->running = false;
+
+    return worker;
+}
+
+int worker_start(Worker* worker) {
+    if (worker == NULL || worker->generator == NULL) {
+        return EINVAL;
+    }
+
+    // exit if already started
+    if (worker->started) {
+        return 0;
+    }
+
+    worker->has_made_progress = false;
+    worker->running = true;
+
+    const int err = pthread_create(&worker->thread, NULL, worker_routine, worker);
+    if (err != 0) {
+        // roll back the launch flags so start can be retried
+        worker->running = false;
+        return err;
+    }
+
+    worker->started = true;
+    return 0;
+}
+
+int worker_run(Worker* worker) {
+    if (worker == NULL || worker->generator == NULL) {
+        return EINVAL;
+    }
+
+    // fetch one workload at a time, targeted to this worker
+    while (worker->running) {
+        WorkloadTask* task = wg_fetch_next(worker->generator, worker->thread_id);
+        if (task == NULL) {
+            break;
+        }
+
+        int result = worker_execute_task(worker, task);
+        if (result != 0) {
+            worker->running = false;
+            return result;
+        }
+    }
+
+    return 0;
+}
+
+int worker_stop(Worker* worker) {
+    if (worker == NULL || worker->generator == NULL) {
+        return EINVAL;
+    }
+
+    //only flips the flag, waiting happens in worker_destroy
+    worker->running = false;
+    return 0;
+}
+
+int worker_destroy(Worker* worker) {
+    if (worker == NULL || worker->generator == NULL) {
+        return EINVAL;
+    }
+
+    //A destroy without an explicit stop must not leave the thread running
+    worker->running = false;
+
+    if (worker->started) {
+        int err = pthread_join(worker->thread, NULL);
+        if (err != 0) {
+            return err;
+        }
+        worker->started = false;
+    }
+
+    //worker_init allocated the struct, so it is released here
+    free(worker);
+    return 0;
+}

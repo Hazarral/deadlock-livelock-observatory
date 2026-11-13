@@ -1,0 +1,26 @@
+#ifndef DEADLOCK_LIVELOCK_OBSERVATORY_WORKER_H
+#define DEADLOCK_LIVELOCK_OBSERVATORY_WORKER_H
+
+#include <stdbool.h>
+#include <pthread.h>
+#include <workload_generator.h>
+
+typedef struct Worker {
+    int thread_id;
+    WorkloadGenerator* generator;
+    int retry;
+    int yield;
+    pthread_t thread;
+    bool has_made_progress;
+    bool started;
+    bool running;
+} Worker;
+
+// allocates a worker, returns NULL on failure, release it with worker_destroy
+Worker* worker_init(int thread_id, WorkloadGenerator* generator);
+int worker_start(Worker* worker);
+int worker_run(Worker* worker);
+int worker_stop(Worker* worker);
+int worker_destroy(Worker* worker);
+
+#endif //DEADLOCK_LIVELOCK_OBSERVATORY_WORKER_H
