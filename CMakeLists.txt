@@ -68,10 +68,12 @@ if(BUILD_TESTING)
 
     add_executable(unit_test_resource
         tests/unit/test_resource.c
+            tests/unit/test_detector.c
     )
 
     add_executable(integration_test_resource
         tests/integration/test_resource.c
+            tests/integration/test_detector.c
     )
 
     add_executable(unit_test_resource_manager
@@ -84,6 +86,14 @@ if(BUILD_TESTING)
 
     add_executable(unit_test_worker
         tests/unit/test_worker.c
+    )
+
+    add_executable(unit_test_detector
+        tests/unit/test_detector.c
+    )
+
+    add_executable(integration_test_detector
+        tests/integration/test_detector.c
     )
 
     target_link_libraries(unit_test_resource_manager PRIVATE
@@ -110,12 +120,23 @@ if(BUILD_TESTING)
         project_core
     )
 
+    target_link_libraries(unit_test_detector PRIVATE
+        project_core
+    )
+
+    target_link_libraries(integration_test_detector PRIVATE
+        project_core
+    )
+
+
     enable_warnings(unit_test_wfg)
     enable_warnings(unit_test_resource)
     enable_warnings(integration_test_resource)
     enable_warnings(unit_test_resource_manager)
     enable_warnings(integration_test_resource_manager)
     enable_warnings(unit_test_worker)
+    enable_warnings(unit_test_detector)
+    enable_warnings(integration_test_detector)
 
     add_test(
         NAME UnitResourceManagerTests
@@ -146,4 +167,15 @@ if(BUILD_TESTING)
         NAME IntegrationResourceTests
         COMMAND integration_test_resource
     )
+
+    add_test(
+        NAME UnitDetectorTests
+        COMMAND unit_test_detector
+    )
+
+    add_test(
+        NAME IntegrationDetectorTests
+        COMMAND integration_test_detector
+    )
+
 endif()
