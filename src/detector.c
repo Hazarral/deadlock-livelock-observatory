@@ -24,7 +24,7 @@ int detector_detect_deadlock(Detector* d, int* cycle_path, int* path_length, int
     return wfg_detect_cycle(d->wfg, cycle_path, path_length, capacity);
 }
 
-// deadlock
+// livelock
 // the worker is active (retry / yield keep growing) yet has not progressed
 // worker.c does retry++ and yield++ on a failed acquire, yield = 0 on a successful one
 // and has_made_progress = true only when a whole task completes
