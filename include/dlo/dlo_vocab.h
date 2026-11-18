@@ -31,6 +31,9 @@ typedef enum TokenKind {
     TOKEN_SEMICOLON, // ;
     TOKEN_QUOTE, // "
 
+    //string literals
+    TOKEN_STRING, //The entire "string literal" will include the quotes, and will be classified as a single token
+
     //EOF and errors
     TOKEN_EOF,
     TOKEN_ERROR //Unexpected or invalid tokens

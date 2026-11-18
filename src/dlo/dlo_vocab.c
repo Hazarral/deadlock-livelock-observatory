@@ -39,8 +39,6 @@ static constexpr Symbol symbols[] = {
 static constexpr size_t keywords_length = sizeof(keywords) / sizeof(keywords[0]);
 static constexpr size_t symbols_length = sizeof(symbols) / sizeof(symbols[0]);
 
-//Take a string from the original input, determine exactly what kind of token it is, 
-//and return the corresponding TokenKind. This only works on words, not special characters or string literals
 static TokenKind classify(const char *start, size_t length) {
     for (size_t i = 0; i < keywords_length; i++) {
         if (strlen(keywords[i].text) == length &&
@@ -50,7 +48,6 @@ static TokenKind classify(const char *start, size_t length) {
     return TOKEN_IDENTIFIER;
 }
 
-// Returns the symbol's kind, or TOKEN_ERROR if the character isn't a recognized symbol
 static TokenKind classify_symbol(char c) {
     for (size_t i = 0; i < symbols_length; i++) {
         if (symbols[i].ch == c)
