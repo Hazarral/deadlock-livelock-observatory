@@ -30,6 +30,7 @@ typedef enum TokenKind {
     TOKEN_RBRACE, // }
     TOKEN_SEMICOLON, // ;
     TOKEN_QUOTE, // "
+    TOKEN_COMMENT, // Literally // like C
 
     //literals
     TOKEN_STRING, //The entire "string literal" will include the quotes, and will be classified as a single token
