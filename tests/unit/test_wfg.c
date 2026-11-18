@@ -2,9 +2,9 @@
 #include <errno.h>
 #include <stdio.h>
 
-#include <resource.h>
-#include <constants.h>
-#include <wfg.h>
+#include "resource.h"
+#include "constants.h"
+#include "wfg.h"
 
 void test_null_resource(void) {
     int lock_result = lock(NULL);

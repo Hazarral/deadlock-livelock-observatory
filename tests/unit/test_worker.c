@@ -2,12 +2,12 @@
 #include <errno.h>
 #include <stdio.h>
 
-#include <resource.h>
-#include <constants.h>
-#include <wfg.h>
-#include <resource_manager.h>
-#include <workload_generator.h>
-#include <worker.h>
+#include "resource.h"
+#include "constants.h"
+#include "wfg.h"
+#include "resource_manager.h"
+#include "workload_generator.h"
+#include "worker.h"
 
 /*
  * File created by CLion on 7/11/2026

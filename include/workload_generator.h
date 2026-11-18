@@ -3,7 +3,8 @@
 
 #include <stdbool.h>
 #include <pthread.h>
-#include <resource_manager.h>
+
+#include "resource_manager.h"
 
 #define MAX_TASK_OPS (16) // example, change it later
 

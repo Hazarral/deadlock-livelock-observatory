@@ -2,10 +2,10 @@
 #include <errno.h>
 #include <stdio.h>
 
-#include <constants.h>
-#include <detector.h>
-#include <wfg.h>
-#include <worker.h>
+#include "constants.h"
+#include "detector.h"
+#include "wfg.h"
+#include "worker.h"
 
 static void test_init_destroy(void) {
     WaitForGraph* wfg = wfg_init();

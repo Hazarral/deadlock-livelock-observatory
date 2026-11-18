@@ -4,8 +4,8 @@
 #include <stddef.h>
 #include <pthread.h>
 
-#include <resource.h>
-#include <wfg.h>
+#include "resource.h"
+#include "wfg.h"
 
 //Forward declarations, so the policy can take the manager as a parameter
 //and the manager can hold a pointer to the policy

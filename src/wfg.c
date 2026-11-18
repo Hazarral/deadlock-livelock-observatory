@@ -1,8 +1,9 @@
+#include "wfg.h"
+
 #include <stdio.h>
 #include <string.h>
 #include <errno.h>
 #include <stdlib.h>
-#include <wfg.h>
 
 //refer to: https://www.geeksforgeeks.org/dsa/depth-first-search-or-dfs-for-a-graph/
 static bool dfs(WaitForGraph* wfg, int current, int* visited, int* in_stack, int* path, int* path_length, int path_capacity) {

@@ -2,8 +2,8 @@
 #include <errno.h>
 #include <stdio.h>
 
-#include <resource.h>
-#include <constants.h>
+#include "resource.h"
+#include "constants.h"
 
 static void test_create_resource(void) {
     Resource* resource = create_resource(42);

@@ -3,8 +3,8 @@
 #include <pthread.h>
 #include <stdio.h>
 
-#include <constants.h>
-#include <resource.h>
+#include "constants.h"
+#include "resource.h"
 
 #define NUM_THREADS 4
 #define INCREMENTS_PER_THREAD 100000

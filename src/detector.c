@@ -1,7 +1,8 @@
+#include "detector.h"
+
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
-#include <detector.h>
 
 Detector* detector_init(WaitForGraph* wfg) {
     if (wfg == NULL) return NULL;

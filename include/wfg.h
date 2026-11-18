@@ -3,7 +3,8 @@
 
 #include <stdbool.h>
 #include <pthread.h>
-#include <constants.h>
+
+#include "constants.h"
 
 typedef struct WaitForGraph {
     //adj[owner][waiter] = 1 means the waiter is waiting for owner

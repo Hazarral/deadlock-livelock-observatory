@@ -2,8 +2,8 @@
 #include <errno.h>
 #include <stdio.h>
 
-#include <constants.h>
-#include <resource_manager.h>
+#include "constants.h"
+#include "resource_manager.h"
 
 static void test_create_destroy(void) {
     ResourceManager* rm = rm_create(0, NULL, NULL);
