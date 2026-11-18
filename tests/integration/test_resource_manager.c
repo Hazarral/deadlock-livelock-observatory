@@ -8,9 +8,9 @@
 #include <stdio.h>
 #include <time.h>
 
-#include <constants.h>
-#include <resource_manager.h>
-#include <wfg.h>
+#include "constants.h"
+#include "resource_manager.h"
+#include "wfg.h"
 
 #define NUM_THREADS 4
 #define INCREMENTS_PER_THREAD 20000

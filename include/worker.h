@@ -3,7 +3,8 @@
 
 #include <stdbool.h>
 #include <pthread.h>
-#include <workload_generator.h>
+
+#include "workload_generator.h"
 
 typedef struct Worker {
     int thread_id;

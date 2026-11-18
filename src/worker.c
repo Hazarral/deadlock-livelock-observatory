@@ -1,7 +1,8 @@
+#include "worker.h"
+#include "resource_manager.h"
+
 #include <errno.h>
 #include <stdlib.h>
-#include <worker.h>
-#include <resource_manager.h>
 
 //nanosleep is POSIX, and CMAKE_C_EXTENSIONS is OFF
 #define _POSIX_C_SOURCE 200809L

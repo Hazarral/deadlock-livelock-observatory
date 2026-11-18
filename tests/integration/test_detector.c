@@ -7,12 +7,12 @@
 #include <stdio.h>
 #include <time.h>
 
-#include <constants.h>
-#include <detector.h>
-#include <resource_manager.h>
-#include <worker.h>
-#include <workload_generator.h>
-#include <wfg.h>
+#include "constants.h"
+#include "detector.h"
+#include "resource_manager.h"
+#include "worker.h"
+#include "workload_generator.h"
+#include "wfg.h"
 
 static void sleep_ms(long ms) {
     struct timespec ts = { 0, ms * 1000000L };

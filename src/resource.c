@@ -1,5 +1,6 @@
-#include <resource.h>
-#include <constants.h>
+#include "resource.h"
+#include "constants.h"
+
 #include <stdlib.h>
 #include <errno.h>
 
