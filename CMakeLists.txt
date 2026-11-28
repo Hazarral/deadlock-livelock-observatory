@@ -74,12 +74,10 @@ if(BUILD_TESTING)
 
     add_executable(unit_test_resource
         tests/unit/test_resource.c
-            tests/unit/test_detector.c
     )
 
     add_executable(integration_test_resource
         tests/integration/test_resource.c
-            tests/integration/test_detector.c
     )
 
     add_executable(unit_test_resource_manager
@@ -103,7 +101,11 @@ if(BUILD_TESTING)
     )
 
     add_executable(unit_test_dlo_lexer
-            tests/unit/dlo/test_dlo_lexer.c
+        tests/unit/dlo/test_dlo_lexer.c
+    )
+
+    add_executable(unit_test_dlo_vocab
+        tests/unit/dlo/test_dlo_vocab.c
     )
 
     target_link_libraries(unit_test_resource_manager PRIVATE
@@ -139,7 +141,11 @@ if(BUILD_TESTING)
     )
 
     target_link_libraries(unit_test_dlo_lexer PRIVATE
-            project_core
+        project_core
+    )
+
+    target_link_libraries(unit_test_dlo_vocab PRIVATE
+        project_core
     )
 
     enable_warnings(unit_test_wfg)
@@ -151,6 +157,7 @@ if(BUILD_TESTING)
     enable_warnings(unit_test_detector)
     enable_warnings(integration_test_detector)
     enable_warnings(unit_test_dlo_lexer)
+    enable_warnings(unit_test_dlo_vocab)
 
     add_test(
         NAME UnitResourceManagerTests
@@ -195,6 +202,11 @@ if(BUILD_TESTING)
     add_test(
         NAME UnitDLOLexerTests
         COMMAND unit_test_dlo_lexer
+    )
+
+    add_test(
+        NAME UnitDLOVocabTests
+        COMMAND unit_test_dlo_vocab
     )
 
 endif()
