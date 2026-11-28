@@ -23,10 +23,10 @@ static int depth_of(TokenKind kind) {
 }
 
 bool grammar_allows(TokenKind parent, TokenKind child) {
-    int pDepth = depth_of(parent);
-    int cDepth = depth_of(child);
-    if (pDepth < 0 || cDepth < 0) return false;
-    return cDepth == pDepth + 1;   // direct child only
+    int parent_depth = depth_of(parent);
+    int child_depth = depth_of(child);
+    if (parent_depth < 0 || child_depth < 0) return false;
+    return child_depth == parent_depth + 1;   // direct child only
 }
 
 static const TokenKind string_keywords[] = {
