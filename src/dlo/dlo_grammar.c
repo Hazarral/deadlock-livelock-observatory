@@ -1,4 +1,4 @@
-#include "dlo_grammar.h"
+#include "dlo/dlo_grammar.h"
 
 typedef struct NestRule {
     TokenKind kind;

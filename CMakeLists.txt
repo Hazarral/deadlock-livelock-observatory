@@ -1,10 +1,16 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.21)
 
 project(deadlock_livelock_observatory VERSION 1.0.0 LANGUAGES C)
 
-set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
+
+if((CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_LESS 13) OR
+(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19) OR
+        MSVC)
+    message(FATAL_ERROR "You'll need to build this project with GCC 13+ or Clang 19+, baka!")
+endif()
 
 file(GLOB_RECURSE SOURCE_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c"
@@ -96,6 +102,10 @@ if(BUILD_TESTING)
         tests/integration/test_detector.c
     )
 
+    add_executable(unit_test_dlo_lexer
+            tests/unit/dlo/test_dlo_lexer.c
+    )
+
     target_link_libraries(unit_test_resource_manager PRIVATE
         project_core
     )
@@ -128,6 +138,9 @@ if(BUILD_TESTING)
         project_core
     )
 
+    target_link_libraries(unit_test_dlo_lexer PRIVATE
+            project_core
+    )
 
     enable_warnings(unit_test_wfg)
     enable_warnings(unit_test_resource)
@@ -137,6 +150,7 @@ if(BUILD_TESTING)
     enable_warnings(unit_test_worker)
     enable_warnings(unit_test_detector)
     enable_warnings(integration_test_detector)
+    enable_warnings(unit_test_dlo_lexer)
 
     add_test(
         NAME UnitResourceManagerTests
@@ -176,6 +190,11 @@ if(BUILD_TESTING)
     add_test(
         NAME IntegrationDetectorTests
         COMMAND integration_test_detector
+    )
+
+    add_test(
+        NAME UnitDLOLexerTests
+        COMMAND unit_test_dlo_lexer
     )
 
 endif()

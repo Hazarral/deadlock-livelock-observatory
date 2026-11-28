@@ -1,11 +1,11 @@
+//nanosleep is POSIX, and CMAKE_C_EXTENSIONS is OFF
+#define _POSIX_C_SOURCE 200809L
 #include "worker.h"
 #include "resource_manager.h"
 
 #include <errno.h>
 #include <stdlib.h>
-
-//nanosleep is POSIX, and CMAKE_C_EXTENSIONS is OFF
-#define _POSIX_C_SOURCE 200809L
+#include <time.h>
 
 static void* worker_routine(void* arg) {
     //the exit code is carried through worker state, the pthread result is not used

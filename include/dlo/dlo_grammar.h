@@ -6,7 +6,7 @@
 #include "dlo_vocab.h"
 
 //Find depth of this token in the grammar, -1 if not found
-static int depth_of(TokenKind kind)
+static int depth_of(TokenKind kind);
 
 //Returns true if `child` may appear directly inside `parent`.
 bool grammar_allows(TokenKind parent, TokenKind child);

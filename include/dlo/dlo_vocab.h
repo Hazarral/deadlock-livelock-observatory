@@ -47,13 +47,15 @@ typedef struct Token {
     TokenKind kind;
     const char* start;
     size_t length;
+    int line;
+    int column;
 } Token;
 
 //Take a string from the original input, determine exactly what kind of token it is, 
 //and return the corresponding TokenKind. This only works on words, not special characters or string literals
-static TokenKind classify(const char *start, size_t length);
+TokenKind classify(const char *start, size_t length); //Remove static, we do actually need this for dlo_lexer.c
 
 // Returns the symbol's kind, or TOKEN_ERROR if the character isn't a recognized symbol
-static TokenKind classify_symbol(char c);
+TokenKind classify_symbol(char c); //Remove static, we do actually need this for dlo_lexer.c
 
 #endif // DLO_VOCAB_H

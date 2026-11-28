@@ -1,10 +1,10 @@
-#include "dlo_vocab.h"
+#include "dlo/dlo_vocab.h"
 #include <string.h>
 
 //A keyword is a token that has a specific meaning in the DSL, and is not an identifier
 typedef struct Keyword {
-    const char *text;
-    TokenKind   kind;
+    char text[16];
+    TokenKind kind;
 } Keyword;
 
 //The keywords array is used to map the text of a keyword to its corresponding TokenKind
@@ -39,7 +39,7 @@ static constexpr Symbol symbols[] = {
 static constexpr size_t keywords_length = sizeof(keywords) / sizeof(keywords[0]);
 static constexpr size_t symbols_length = sizeof(symbols) / sizeof(symbols[0]);
 
-static TokenKind classify(const char *start, size_t length) {
+TokenKind classify(const char *start, size_t length) {
     for (size_t i = 0; i < keywords_length; i++) {
         if (strlen(keywords[i].text) == length &&
             memcmp(keywords[i].text, start, length) == 0)
@@ -48,7 +48,7 @@ static TokenKind classify(const char *start, size_t length) {
     return TOKEN_IDENTIFIER;
 }
 
-static TokenKind classify_symbol(char c) {
+TokenKind classify_symbol(char c) {
     for (size_t i = 0; i < symbols_length; i++) {
         if (symbols[i].ch == c)
             return symbols[i].kind;
