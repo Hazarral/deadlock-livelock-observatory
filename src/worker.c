@@ -9,7 +9,9 @@
 
 static void* worker_routine(void* arg) {
     //the exit code is carried through worker state, the pthread result is not used
-    worker_run((Worker*)arg);
+    Worker* worker = (Worker*)arg;
+    worker_run(worker);
+    worker->finished = true;
     return NULL;
 }
 
@@ -126,6 +128,7 @@ Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
     worker->thread = 0;
     worker->started = false;
     worker->running = false;
+    worker->finished = false;
 
     return worker;
 }
@@ -141,6 +144,7 @@ int worker_start(Worker* worker) {
     }
 
     worker->has_made_progress = false;
+    worker->finished = false;
     worker->running = true;
 
     const int err = pthread_create(&worker->thread, NULL, worker_routine, worker);
