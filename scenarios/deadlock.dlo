@@ -1,0 +1,58 @@
+scenario "Three-thread circular deadlock" {
+    resource {
+        R1;
+        R2;
+        R3;
+        R4;
+    }
+
+    thread {
+        T1;
+        T2;
+        T3;
+        T4;
+    }
+
+    execute {
+	    // Currently using 10 for 10 seconds
+        // T1: R1 -> R2
+        T1 acquire R1;
+        T1 work 10;
+        T1 acquire R2;
+        T1 work 10;
+        T1 release R2;
+        T1 release R1;
+
+        // T2: R2 -> R3
+        T2 acquire R2;
+        T2 work 10;
+        T2 acquire R3;
+        T2 work 10;
+        T2 release R3;
+        T2 release R2;
+
+        // T3: R3 -> R1
+        T3 acquire R3;
+        T3 work 10;
+        T3 acquire R1;
+        T3 work 10;
+        T3 release R1;
+        T3 release R3;
+
+        // T4: Independent execution
+        T4 acquire R4;
+        T4 work 5;
+        T4 release R4;
+    }
+
+    policy "blocking";
+}
+
+// Expected result:
+// Classification: DEADLOCK
+// Deadlock cycle: T1 -> T2 -> T3 -> T1
+// Unaffected thread: T4
+// Completed threads: 1/4
+// Estimated deadlock onset: 10s
+// Assumption: All threads execute concurrently
+// Terminal output expected: the WFG with thread id, held resources, wait for which thread, and status. Should display DEADLOCK for affected threads.

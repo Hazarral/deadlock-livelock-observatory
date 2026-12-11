@@ -1,0 +1,66 @@
+
+scenario "Resource starvation under sustained contention" {
+    resource {
+        R1;
+    }
+
+    thread {
+        T1;
+        T2;
+        T3;
+        T4;
+    }
+
+    execute {
+        // Aggressive competitor
+        T1 acquire R1;
+        T1 work 3;
+        T1 release R1;
+        T1 acquire R1;
+        T1 work 3;
+        T1 release R1;
+        T1 acquire R1;
+        T1 work 3;
+        T1 release R1;
+
+        // Aggressive competitor
+        T2 acquire R1;
+        T2 work 3;
+        T2 release R1;
+        T2 acquire R1;
+        T2 work 3;
+        T2 release R1;
+        T2 acquire R1;
+        T2 work 3;
+        T2 release R1;
+
+        // Aggressive competitor
+        T3 acquire R1;
+        T3 work 3;
+        T3 release R1;
+        T3 acquire R1;
+        T3 work 3;
+        T3 release R1;
+        T3 acquire R1;
+        T3 work 3;
+        T3 release R1;
+
+        // Potential starvation victim
+        T4 wait 1;
+        T4 acquire R1;
+        T4 work 1;
+        T4 release R1;
+    }
+
+    policy "bounded_retry";
+}
+
+// Expected result:
+// Classification: STARVATION (probabilistic)
+// Potential victim: T4
+// Competing threads: T1, T2, T3
+// Deadlock cycle: None
+// Estimated normal completion time: 28s
+// Assumption: Unfair resource acquisition and concurrent execution
+// Multiple executions may be necessary
+// Terminal output expected: print when T4 fails to acquire repeatedly
