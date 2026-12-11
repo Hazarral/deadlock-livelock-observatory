@@ -47,3 +47,12 @@ scenario "Three-thread circular deadlock" {
 
     policy "blocking";
 }
+
+// Expected result:
+// Classification: DEADLOCK
+// Deadlock cycle: T1 -> T2 -> T3 -> T1
+// Unaffected thread: T4
+// Completed threads: 1/4
+// Estimated deadlock onset: 10s
+// Assumption: All threads execute concurrently
+// Terminal output expected: the WFG with thread id, held resources, wait for which thread, and status. Should display DEADLOCK for affected threads.
