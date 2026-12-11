@@ -8,10 +8,32 @@
 //Returns true if `child` may appear directly inside `parent`.
 bool grammar_allows(TokenKind parent, TokenKind child);
 
-//Doe sthis token accept a string literal as its next token? Only scenario and policy do.
+//Does this token accept a string literal as its next token? Only scenario and policy do.
 bool grammar_takes_string(TokenKind kind);
 
-//TODO: add production rules to identify which is allowed before and after what token, 
-//and which tokens can be nested inside which other tokens. This will be used to validate the syntax of the DSL files.
-//For every statement inside execute block, it is a group of 4 tokens: <identifier> <operator> <identifier | integer> <semicolon>.
+/*
+ * Production rules of the .dlo language, enforced by dlo_parser.c
+ * "x" literal text, UPPERCASE token type, | or, { x } zero or more
+ *
+ * file             = scenario { scenario } EOF
+ * scenario         = "scenario" STRING "{" { section } "}"
+ * section          = resource_section | thread_section
+ *                  | execute_section  | policy_statement
+ *
+ * resource_section = "resource" "{" declaration { declaration } "}"
+ * thread_section   = "thread"   "{" declaration { declaration } "}"
+ * execute_section  = "execute"  "{" { instruction } "}"
+ * policy_statement = "policy" STRING ";"
+ *
+ * declaration      = IDENTIFIER ";"
+ * instruction      = IDENTIFIER operation ";"
+ * operation        = ( "acquire" | "release" ) IDENTIFIER
+ *                  | ( "work" | "wait" ) INTEGER
+ *
+ * Checked by the parser, not expressed above:
+ * each scenario has exactly one resource, thread, execute and policy section (a scenario can't be a scenario without any of these)
+ * names are unique and declared before use
+ * at most MAX_THREADS threads
+ */
+
 #endif // DLO_GRAMMAR_H
