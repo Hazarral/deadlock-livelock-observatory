@@ -15,6 +15,7 @@ typedef struct Worker {
     bool has_made_progress;
     bool started;
     bool running;
+    bool finished; //true once the thread has left worker_run, whatever the reason
 } Worker;
 
 // allocates a worker, returns NULL on failure, release it with worker_destroy

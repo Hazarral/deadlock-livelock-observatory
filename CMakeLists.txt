@@ -116,6 +116,10 @@ if(BUILD_TESTING)
             tests/unit/dlo/test_dlo_parser.c
     )
 
+    add_executable(unit_test_dlo_runner
+        tests/unit/dlo/test_dlo_runner.c
+    )
+
     target_link_libraries(unit_test_resource_manager PRIVATE
         project_core
     )
@@ -164,6 +168,10 @@ if(BUILD_TESTING)
             project_core
     )
 
+    target_link_libraries(unit_test_dlo_runner PRIVATE
+        project_core
+    )
+
     enable_warnings(unit_test_wfg)
     enable_warnings(unit_test_resource)
     enable_warnings(integration_test_resource)
@@ -176,6 +184,7 @@ if(BUILD_TESTING)
     enable_warnings(unit_test_dlo_vocab)
     enable_warnings(unit_test_dlo_scenario)
     enable_warnings(unit_test_dlo_parser)
+    enable_warnings(unit_test_dlo_runner)
 
     add_test(
         NAME UnitResourceManagerTests
@@ -230,6 +239,11 @@ if(BUILD_TESTING)
     add_test(
         NAME UnitDLOScenarioTests
         COMMAND unit_test_dlo_scenario
+    )
+
+    add_test(
+        NAME UnitDLORunnerTests
+        COMMAND unit_test_dlo_runner
     )
 
     add_test(
