@@ -38,6 +38,12 @@ struct ResourceManager {
 //Nothing prevents deadlock, which is the point of the observatory
 extern const AllocationPolicy rm_blocking_policy;
 
+//Implementing additional policies
+extern const AllocationPolicy rm_prevention_policy;    //hold-and-wait prevention
+extern const AllocationPolicy rm_avoidance_policy;     //banker algorithm
+extern const AllocationPolicy rm_bounded_retry_policy; //trylock, limited retries and delay
+extern const AllocationPolicy rm_ordered_policy;       //ordered blocking, validates the highest held resource id
+
 #define RM_DEFAULT_CAPACITY 4
 
 //initial_capacity == 0 uses RM_DEFAULT_CAPACITY, policy == NULL uses rm_blocking_policy
