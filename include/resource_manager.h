@@ -48,6 +48,18 @@ extern const AllocationPolicy rm_nonblocking_policy;   //one trylock, EBUSY when
 extern const AllocationPolicy rm_bounded_retry_policy; //non-blocking + worker retry budget
 extern const AllocationPolicy rm_ordered_policy;       //ordered blocking, validates the highest held resource id
 
+//Lock-acquisition policies from #11: names a .dlo scenario can select through
+//the runner registry. hold_and_wait polls forever, no_preemption waits in
+//timed-lock slices (both can deadlock like blocking), try_lock never waits.
+//bounded_retry above is the upstream worker-driven variant (non-blocking
+//request plus retry_limit), so it is not redefined here.
+extern const AllocationPolicy rm_hold_and_wait_policy;  //poll try-lock forever while holding any
+extern const AllocationPolicy rm_no_preemption_policy;  //timed-lock slices, never preempts the owner
+extern const AllocationPolicy rm_try_lock_policy;       //single try-lock, EBUSY when busy
+
+//Poll interval of rm_hold_and_wait_policy, in milliseconds
+#define RM_HOLD_AND_WAIT_POLL_MS 1
+
 //Hard cap for the bounded retry policy. The livelock detector should use a
 //lower threshold (the runner default is 1000) so it can report before this.
 #define RM_BOUNDED_RETRY_LIMIT (10000)

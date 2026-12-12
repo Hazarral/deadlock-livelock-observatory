@@ -18,7 +18,10 @@
 #define RUNNER_DEADLOCK_CONFIRMATIONS 2
 
 //Policy registry: maps the name written in the .dlo file to a policy
-//Only the blocking policy exists so far, new policies are added here
+//blocking, hold_and_wait and no_preemption all wait indefinitely and can
+//deadlock, try_lock never waits (EBUSY) and bounded_retry never waits in the
+//policy itself: the worker retries EBUSY up to the policy retry_limit and
+//then fails with ETIMEDOUT, breaking an indefinite wait
 typedef struct PolicyEntry {
     const char* name;
     const AllocationPolicy* policy;
@@ -26,8 +29,12 @@ typedef struct PolicyEntry {
 
 static const PolicyEntry policy_registry[] = {
     { "blocking",      &rm_blocking_policy },
-    { "hold_and_wait", &rm_blocking_policy },
-    { "no_preemption", &rm_blocking_policy }
+    { "hold_and_wait", &rm_hold_and_wait_policy },
+    { "no_preemption", &rm_no_preemption_policy },
+    { "try_lock",      &rm_try_lock_policy },
+    { "non_blocking",  &rm_try_lock_policy },
+    { "bounded_retry", &rm_bounded_retry_policy },
+    { "timeout",       &rm_bounded_retry_policy }
 };
 
 typedef struct Engine {

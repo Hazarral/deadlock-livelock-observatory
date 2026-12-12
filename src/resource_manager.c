@@ -1,3 +1,5 @@
+//nanosleep, clock_gettime and timedlock are POSIX, and CMAKE_C_EXTENSIONS is OFF
+#define _POSIX_C_SOURCE 200809L
 #include "resource_manager.h"
 #include "constants.h"
 #include "obs_log.h"
@@ -6,6 +8,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <time.h>
 
 //The caller must hold rm->lock
 static Resource* find_resource(const ResourceManager* rm, int resource_id) {
@@ -138,6 +141,91 @@ static int acquire_wait(ResourceManager* rm, Resource* resource, int thread_id) 
     if (rm->wfg != NULL) {
         return wfg_clear(rm->wfg, thread_id);
     }
+    return 0;
+}
+
+
+//Helpers for the hold-and-wait polling policy (see rm_hold_and_wait_policy)
+static void sleep_ms(int ms) {
+    struct timespec ts = { ms / 1000, (long)(ms % 1000) * 1000000L };
+    nanosleep(&ts, NULL);
+}
+
+//Reads the owner under the manager lock, ENOENT if the resource is not managed
+static int peek_owner(ResourceManager* rm, int resource_id, int* owner) {
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
+        pthread_mutex_unlock(&rm->lock);
+        return ENOENT;
+    }
+
+    *owner = resource->owner_thread_id;
+    return pthread_mutex_unlock(&rm->lock);
+}
+
+//Keeps the wait-for edge pointed at the current owner while polling
+//*edge_owner is the owner the edge currently points at, UNINITIALIZED_OWNER_ID when there is none
+static void refresh_wait_edge(ResourceManager* rm, int thread_id, int resource_id, int* edge_owner) {
+    if (rm->wfg == NULL) {
+        return;
+    }
+
+    int owner;
+    if (peek_owner(rm, resource_id, &owner) != 0 ||
+        owner == UNINITIALIZED_OWNER_ID || owner == thread_id) {
+        if (*edge_owner != UNINITIALIZED_OWNER_ID) {
+            wfg_remove_dependency(rm->wfg, thread_id, *edge_owner);
+            *edge_owner = UNINITIALIZED_OWNER_ID;
+        }
+        return;
+    }
+
+    if (*edge_owner != owner) {
+        if (*edge_owner != UNINITIALIZED_OWNER_ID) {
+            wfg_remove_dependency(rm->wfg, thread_id, *edge_owner);
+        }
+        wfg_add_dependency(rm->wfg, thread_id, owner);
+        *edge_owner = owner;
+    }
+}
+
+//One try-lock attempt, never waits and records no wait-for edge
+//0 on success (owner recorded), EBUSY when held by another thread,
+//EDEADLK when already owned by the caller, ENOENT when not managed
+static int try_acquire_once(ResourceManager* rm, int thread_id, int resource_id) {
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
+        pthread_mutex_unlock(&rm->lock);
+        return ENOENT;
+    }
+
+    if (resource->owner_thread_id == thread_id) {
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
+    }
+
+    //Never block while holding the manager lock, or one trying thread would freeze the whole manager
+    //Resources are only destroyed in rm_destroy, so the pointer stays valid
+    pthread_mutex_unlock(&rm->lock);
+
+    err = pthread_mutex_trylock(&resource->mutex);
+    if (err != 0) {
+        return err;
+    }
+
+    pthread_mutex_lock(&rm->lock);
+    resource->owner_thread_id = thread_id;
+    pthread_mutex_unlock(&rm->lock);
     return 0;
 }
 
@@ -417,8 +505,138 @@ static int nonblocking_request(ResourceManager* rm, int thread_id, int resource_
     return acquire_nowait(rm, resource, thread_id);
 }
 
+
+//Hold-and-wait policy: poll with try-lock forever, resources already held by
+//the caller stay held while it waits for this one, exactly the hold-and-wait
+//condition. Like blocking it can deadlock, the wait is just polling (with the
+//wait-for edge tracking the current owner) instead of sleeping in the lock.
+//The bounded variant is rm_bounded_retry_policy above, whose retries are
+//driven by the worker through retry_limit, not by polling here.
+static int hold_and_wait_request(ResourceManager* rm, int thread_id, int resource_id) {
+    if (thread_id < 0 || thread_id >= MAX_THREADS) {
+        return EINVAL;
+    }
+
+    int edge_owner = UNINITIALIZED_OWNER_ID;
+
+    for (;;) {
+        int err = try_acquire_once(rm, thread_id, resource_id);
+        if (err == 0) {
+            if (rm->wfg != NULL && edge_owner != UNINITIALIZED_OWNER_ID) {
+                wfg_remove_dependency(rm->wfg, thread_id, edge_owner);
+            }
+            return 0;
+        }
+        if (err != EBUSY) {
+            if (rm->wfg != NULL && edge_owner != UNINITIALIZED_OWNER_ID) {
+                wfg_remove_dependency(rm->wfg, thread_id, edge_owner);
+            }
+            return err;
+        }
+
+        refresh_wait_edge(rm, thread_id, resource_id, &edge_owner);
+        sleep_ms(RM_HOLD_AND_WAIT_POLL_MS);
+    }
+}
+
+//No-preemption policy: wait in 10 ms timed-lock slices until the owner
+//releases voluntarily. The resource is never taken from its owner and the
+//wait never gives up, so it can deadlock like blocking.
+static int no_preemption_request(ResourceManager* rm, int thread_id, int resource_id) {
+    if (thread_id < 0 || thread_id >= MAX_THREADS) {
+        return EINVAL;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
+        pthread_mutex_unlock(&rm->lock);
+        return ENOENT;
+    }
+
+    if (resource->owner_thread_id == thread_id) {
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
+    }
+
+    int owner = resource->owner_thread_id;
+
+    //Record who this thread is about to wait for, before blocking, as in acquire_wait
+    if (rm->wfg != NULL && owner != UNINITIALIZED_OWNER_ID && owner != thread_id) {
+        err = wfg_add_dependency(rm->wfg, thread_id, owner);
+        if (err != 0) {
+            pthread_mutex_unlock(&rm->lock);
+            return err;
+        }
+    }
+
+    //Never block while holding the manager lock, or one waiting thread would freeze the whole manager
+    pthread_mutex_unlock(&rm->lock);
+
+    do {
+        struct timespec deadline;
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_nsec += 10 * 1000 * 1000L;
+        if (deadline.tv_nsec >= 1000000000L) {
+            deadline.tv_nsec -= 1000000000L;
+            deadline.tv_sec++;
+        }
+        err = pthread_mutex_timedlock(&resource->mutex, &deadline);
+    } while (err == ETIMEDOUT);
+
+    if (err != 0) {
+        if (rm->wfg != NULL) {
+            wfg_clear(rm->wfg, thread_id);
+        }
+        return err;
+    }
+
+    //We now own the resource and are no longer waiting for anyone
+    pthread_mutex_lock(&rm->lock);
+    resource->owner_thread_id = thread_id;
+    pthread_mutex_unlock(&rm->lock);
+
+    if (rm->wfg != NULL) {
+        return wfg_clear(rm->wfg, thread_id);
+    }
+    return 0;
+}
+
+//Try-lock policy: one attempt, EBUSY right away when another thread holds the
+//resource. Same behaviour as rm_nonblocking_policy, kept under the try_lock
+//name a .dlo scenario selects; the caller (e.g. the worker) decides any retry.
+static int try_lock_request(ResourceManager* rm, int thread_id, int resource_id) {
+    if (thread_id < 0 || thread_id >= MAX_THREADS) {
+        return EINVAL;
+    }
+
+    return try_acquire_once(rm, thread_id, resource_id);
+}
+
 const AllocationPolicy rm_blocking_policy = {
     blocking_request,
+    common_release,
+    0
+};
+
+const AllocationPolicy rm_hold_and_wait_policy = {
+    hold_and_wait_request,
+    common_release,
+    0
+};
+
+const AllocationPolicy rm_no_preemption_policy = {
+    no_preemption_request,
+    common_release,
+    0
+};
+
+const AllocationPolicy rm_try_lock_policy = {
+    try_lock_request,
     common_release,
     0
 };
