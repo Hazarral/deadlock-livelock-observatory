@@ -12,6 +12,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <obs_log.h>
 #include <resource_manager.h>
 #include <wfg.h>
 
@@ -58,10 +59,16 @@ static void* run(void* arg) {
 int main(int argc, char** argv) {
     int deadlock_mode = (argc > 1 && strcmp(argv[1], "--deadlock") == 0);
 
+    //0. Console + JSON log. Every interesting event goes to both.
+    if (obs_log_init("observatory.jsonl", true) != 0) {
+        fprintf(stderr, "obs_log_init failed, continuing without logging\n");
+    }
+
     //1. The wait-for graph, it records who is waiting for whom (optional, pass NULL to rm_create to skip)
     WaitForGraph* wfg = wfg_init();
     if (wfg == NULL) {
         fprintf(stderr, "wfg_init failed\n");
+        obs_log_close();
         return 1;
     }
 
@@ -72,6 +79,7 @@ int main(int argc, char** argv) {
     if (rm == NULL) {
         fprintf(stderr, "rm_create failed\n");
         wfg_destroy(wfg);
+        obs_log_close();
         return 1;
     }
 
@@ -80,6 +88,7 @@ int main(int argc, char** argv) {
         fprintf(stderr, "rm_add_resource failed\n");
         rm_destroy(rm);
         wfg_destroy(wfg);
+        obs_log_close();
         return 1;
     }
 
@@ -101,6 +110,7 @@ int main(int argc, char** argv) {
 
         rm_destroy(rm); //fails if a resource is still locked
         wfg_destroy(wfg); //the manager does not own the graph, so we destroy it ourselves
+        obs_log_close();
         return 0;
     }
 
@@ -121,10 +131,12 @@ int main(int argc, char** argv) {
 
             //Nothing can free the stuck threads (there is no recovery yet)
             //so we simply exit, which ends them, and skip the cleanup on purpose
+            obs_log_close();
             return 0;
         }
     }
 
     printf("no deadlock found\n");
+    obs_log_close();
     return 1;
 }

@@ -121,11 +121,15 @@ static void test_all_policy_names_accepted(void) {
 }
 
 static void test_bounded_retry_contention_completes(void) {
-    //One waiter retries until the short holder releases, inside its bound
+    //One waiter retries until the short holder releases, inside its bound.
+    //The holder work is 2 units (about 2 ms): the bound is the worker retry
+    //budget (RM_BOUNDED_RETRY_LIMIT attempts, sleeping 1 ms every 1000
+    //attempts, so at least about 10 ms of retries), which a 10-unit holder
+    //would race right at the edge of.
     Scenario* s = make("bounded_retry", 1, 2);
     for (int t = 0; t < 2; t++) {
         add(s, INSTRUCTION_ACQUIRE, t, 0, 0);
-        add(s, INSTRUCTION_WORK, t, -1, 10);
+        add(s, INSTRUCTION_WORK, t, -1, 2);
         add(s, INSTRUCTION_RELEASE, t, 0, 0);
     }
 

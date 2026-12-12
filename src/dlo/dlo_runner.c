@@ -19,8 +19,9 @@
 
 //Policy registry: maps the name written in the .dlo file to a policy
 //blocking, hold_and_wait and no_preemption all wait indefinitely and can
-//deadlock, try_lock never waits (EBUSY) and bounded_retry gives up after
-//RM_BOUNDED_RETRY_ATTEMPTS tries (ETIMEDOUT), breaking an indefinite wait
+//deadlock, try_lock never waits (EBUSY) and bounded_retry never waits in the
+//policy itself: the worker retries EBUSY up to the policy retry_limit and
+//then fails with ETIMEDOUT, breaking an indefinite wait
 typedef struct PolicyEntry {
     const char* name;
     const AllocationPolicy* policy;

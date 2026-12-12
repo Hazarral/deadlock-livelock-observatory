@@ -252,7 +252,10 @@ int main(void) {
     test_growth_during_use();
     test_waiting_succeeds(&rm_hold_and_wait_policy, "hold_and_wait_waiting_succeeds");
     test_waiting_succeeds(&rm_no_preemption_policy, "no_preemption_waiting_succeeds");
-    test_waiting_succeeds(&rm_bounded_retry_policy, "bounded_retry_waiting_succeeds");
+    //bounded_retry is not exercised here: one rm_acquire is a single
+    //non-blocking attempt and the worker drives the retries (retry_limit),
+    //so a direct waiter neither waits nor shows a wait-for edge. That path
+    //is covered by the worker and runner tests instead.
     test_try_lock_waiter_fails_fast();
 
     printf("All integration resource manager tests passed!\n");

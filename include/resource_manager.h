@@ -19,6 +19,9 @@ typedef struct AllocationPolicy AllocationPolicy;
 struct AllocationPolicy {
     int (*request)(ResourceManager* rm, int thread_id, int resource_id);
     int (*release)(ResourceManager* rm, int thread_id, int resource_id);
+    //How many times the worker should retry EBUSY before giving up.
+    //0 means the policy is blocking or single-shot non-blocking.
+    int retry_limit;
 };
 
 struct ResourceManager {
@@ -38,29 +41,30 @@ struct ResourceManager {
 //Nothing prevents deadlock, which is the point of the observatory
 extern const AllocationPolicy rm_blocking_policy;
 
-//The hold-and-wait policy: the requesting thread polls with try-lock (1 ms
-//between tries) and keeps whatever it already holds while waiting, forever
-//Like blocking it can deadlock, the wait is just polling instead of sleeping in the lock
-extern const AllocationPolicy rm_hold_and_wait_policy;
+//Implementing additional policies
+extern const AllocationPolicy rm_prevention_policy;    //hold-and-wait prevention
+extern const AllocationPolicy rm_avoidance_policy;     //banker algorithm
+extern const AllocationPolicy rm_nonblocking_policy;   //one trylock, EBUSY when busy
+extern const AllocationPolicy rm_bounded_retry_policy; //non-blocking + worker retry budget
+extern const AllocationPolicy rm_ordered_policy;       //ordered blocking, validates the highest held resource id
 
-//The no-preemption policy: the requesting thread waits in timed-lock slices
-//but never gives up and never takes the resource from its owner, it only
-//proceeds after the owner releases voluntarily, so it can deadlock like blocking
-extern const AllocationPolicy rm_no_preemption_policy;
+//Lock-acquisition policies from #11: names a .dlo scenario can select through
+//the runner registry. hold_and_wait polls forever, no_preemption waits in
+//timed-lock slices (both can deadlock like blocking), try_lock never waits.
+//bounded_retry above is the upstream worker-driven variant (non-blocking
+//request plus retry_limit), so it is not redefined here.
+extern const AllocationPolicy rm_hold_and_wait_policy;  //poll try-lock forever while holding any
+extern const AllocationPolicy rm_no_preemption_policy;  //timed-lock slices, never preempts the owner
+extern const AllocationPolicy rm_try_lock_policy;       //single try-lock, EBUSY when busy
 
-//The try-lock policy: a single try, EBUSY when the resource is held
-//It never waits, so it cannot deadlock, the caller must handle EBUSY itself
-extern const AllocationPolicy rm_try_lock_policy;
+//Poll interval of rm_hold_and_wait_policy, in milliseconds
+#define RM_HOLD_AND_WAIT_POLL_MS 1
 
-//The bounded-retry policy: polls with try-lock for RM_BOUNDED_RETRY_ATTEMPTS
-//tries (RM_BOUNDED_RETRY_DELAY_MS apart), then fails with ETIMEDOUT
-//A short holder still lets the waiter through, a deadlocked cycle is broken
-//instead of lasting forever, at the price of the failed request
-extern const AllocationPolicy rm_bounded_retry_policy;
+//Hard cap for the bounded retry policy. The livelock detector should use a
+//lower threshold (the runner default is 1000) so it can report before this.
+#define RM_BOUNDED_RETRY_LIMIT (10000)
 
 #define RM_DEFAULT_CAPACITY 4
-#define RM_BOUNDED_RETRY_ATTEMPTS 100
-#define RM_BOUNDED_RETRY_DELAY_MS 1
 
 //initial_capacity == 0 uses RM_DEFAULT_CAPACITY, policy == NULL uses rm_blocking_policy
 //wfg may be NULL, then no waiting relationships are recorded
@@ -82,5 +86,8 @@ int rm_acquire(ResourceManager* rm, int thread_id, int resource_id);
 int rm_release(ResourceManager* rm, int thread_id, int resource_id);
 
 int rm_set_policy(ResourceManager* rm, const AllocationPolicy* policy);
+
+//EBUSY retry budget of the current policy, 0 when it must not retry
+int rm_retry_limit(ResourceManager* rm);
 
 #endif // RESOURCE_MANAGER_H

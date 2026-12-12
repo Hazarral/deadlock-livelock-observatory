@@ -1,4 +1,5 @@
 #include "wfg.h"
+#include "obs_log.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -95,6 +96,8 @@ int wfg_add_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
         return err;
     }
 
+    obs_log_wfg_add(waiter_tid, owner_tid);
+    wfg_log_adjacency(wfg);
     return 0;
 }
 
@@ -113,6 +116,8 @@ int wfg_remove_dependency(WaitForGraph* wfg, int waiter_tid, int owner_tid) {
         return err;
     }
 
+    obs_log_wfg_remove(waiter_tid, owner_tid);
+    wfg_log_adjacency(wfg);
     return 0;
 }
 
@@ -125,8 +130,12 @@ int wfg_clear(WaitForGraph* wfg, int waiter_tid) {
     }
 
     //waiter thread shall give up waiting for resources
+    bool cleared = false;
     for (int owner = 0; owner < MAX_THREADS; owner++) {
-        wfg->adj[owner][waiter_tid] = false;
+        if (wfg->adj[owner][waiter_tid]) {
+            cleared = true;
+            wfg->adj[owner][waiter_tid] = false;
+        }
     }
 
     err = pthread_mutex_unlock(&wfg->wfgLock);
@@ -134,7 +143,103 @@ int wfg_clear(WaitForGraph* wfg, int waiter_tid) {
         return err;
     }
 
+    if (cleared) {
+        obs_log_wfg_clear(waiter_tid);
+        wfg_log_adjacency(wfg);
+    }
     return 0;
+}
+
+int wfg_check_consistency(WaitForGraph* wfg, char* error, size_t error_size) {
+    if (error != NULL && error_size > 0) {
+        error[0] = '\0';
+    }
+
+    if (wfg == NULL) {
+        if (error != NULL && error_size > 0) {
+            snprintf(error, error_size, "graph is NULL");
+        }
+        return EINVAL;
+    }
+
+    int err = pthread_mutex_lock(&wfg->wfgLock);
+    if (err != 0) {
+        return err;
+    }
+
+    int result = 0;
+
+    for (int waiter = 0; waiter < MAX_THREADS && result == 0; waiter++) {
+        //A thread waiting for itself means it tried to take a resource it owns
+        if (wfg->adj[waiter][waiter]) {
+            if (error != NULL && error_size > 0) {
+                snprintf(error, error_size, "self-wait edge T%d -> T%d", waiter, waiter);
+            }
+            result = EINVAL;
+            break;
+        }
+
+        int owner_count = 0;
+        int first_owner = -1;
+        for (int owner = 0; owner < MAX_THREADS; owner++) {
+            if (wfg->adj[owner][waiter]) {
+                owner_count++;
+                first_owner = owner;
+            }
+        }
+
+        //A thread can only be blocked on one resource, so it has one owner
+        if (owner_count > 1) {
+            if (error != NULL && error_size > 0) {
+                snprintf(error, error_size,
+                         "T%d waits for %d owners (first is T%d)",
+                         waiter, owner_count, first_owner);
+            }
+            result = EINVAL;
+        }
+    }
+
+    err = pthread_mutex_unlock(&wfg->wfgLock);
+    if (err != 0) {
+        return err;
+    }
+
+    return result;
+}
+
+void wfg_log_adjacency(WaitForGraph* wfg) {
+    if (wfg == NULL || !obs_log_enabled()) {
+        return;
+    }
+
+    bool snapshot[MAX_THREADS][MAX_THREADS];
+
+    int err = pthread_mutex_lock(&wfg->wfgLock);
+    if (err != 0) {
+        return;
+    }
+    memcpy(snapshot, wfg->adj, sizeof(snapshot));
+    pthread_mutex_unlock(&wfg->wfgLock);
+
+    //One line per waiter that is actually waiting on someone
+    for (int waiter = 0; waiter < MAX_THREADS; waiter++) {
+        int owners[MAX_THREADS];
+        int owner_count = 0;
+
+        for (int owner = 0; owner < MAX_THREADS; owner++) {
+            if (snapshot[owner][waiter]) {
+                owners[owner_count++] = owner;
+            }
+        }
+
+        if (owner_count > 0) {
+            obs_log_wfg_adjacency(waiter, owners, owner_count);
+        }
+    }
+
+    char error[128];
+    int consistent = wfg_check_consistency(wfg, error, sizeof(error));
+    obs_log_wfg_consistency(consistent == 0, error);
 }
 
 int wfg_detect_cycle(WaitForGraph* wfg, int* cycle_path, int* path_length, int path_capacity) {

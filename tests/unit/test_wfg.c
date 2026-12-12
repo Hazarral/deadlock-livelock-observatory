@@ -137,6 +137,33 @@ void test_clear() {
     printf("[PASS] clear\n");
 }
 
+void test_consistency(void) {
+    WaitForGraph* wfg = wfg_init();
+    char error[128] = "";
+
+    assert(wfg != NULL);
+    assert(wfg_check_consistency(wfg, error, sizeof(error)) == 0);
+
+    assert(wfg_add_dependency(wfg, 0, 1) == 0);
+    assert(wfg_check_consistency(wfg, error, sizeof(error)) == 0);
+
+    //A waiter must not have two owners in this manager
+    pthread_mutex_lock(&wfg->wfgLock);
+    wfg->adj[2][0] = true;
+    pthread_mutex_unlock(&wfg->wfgLock);
+
+    assert(wfg_check_consistency(wfg, error, sizeof(error)) == EINVAL);
+    assert(error[0] != '\0');
+
+    //Self-waiting is not a valid manager state either
+    wfg_clear(wfg, 0);
+    assert(wfg_add_dependency(wfg, 0, 0) == 0);
+    assert(wfg_check_consistency(wfg, error, sizeof(error)) == EINVAL);
+
+    wfg_destroy(wfg);
+    printf("[PASS] consistency\n");
+}
+
 int main(void) {
     test_null_resource();
     test_init_destroy();
@@ -145,6 +172,7 @@ int main(void) {
     test_self_cycle();
     test_remove_dependency();
     test_clear();
+    test_consistency();
 
     printf("=========================\n");
     printf("All tests passed successfully!\n");

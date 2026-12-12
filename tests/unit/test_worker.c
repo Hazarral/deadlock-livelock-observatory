@@ -449,6 +449,104 @@ void test_worker_thread_lifecycle(void) {
     printf("[PASS] worker_thread_lifecycle\n");
 }
 
+static int flaky_attempts_left = 0;
+
+static int flaky_request(ResourceManager* rm, int thread_id, int resource_id) {
+    (void)rm;
+    (void)thread_id;
+    (void)resource_id;
+
+    if (flaky_attempts_left > 0) {
+        flaky_attempts_left--;
+        return EBUSY;
+    }
+    return 0;
+}
+
+static int always_busy_request(ResourceManager* rm, int thread_id, int resource_id) {
+    (void)rm;
+    (void)thread_id;
+    (void)resource_id;
+    return EBUSY;
+}
+
+static int noop_release(ResourceManager* rm, int thread_id, int resource_id) {
+    (void)rm;
+    (void)thread_id;
+    (void)resource_id;
+    return 0;
+}
+
+static WorkloadGenerator* make_single_task_wg(ResourceManager* rm) {
+    WorkloadGenerator* wg = make_wg(rm);
+
+    wg->task_count = 1;
+    wg->tasks[0].thread_id = 0;
+    wg->tasks[0].consumed = false;
+    wg->tasks[0].op_count = 2;
+
+    wg->tasks[0].ops[0].type = OP_ACQUIRE;
+    wg->tasks[0].ops[0].resource_id = WG_SHARED_RESOURCE;
+    wg->tasks[0].ops[0].work_units = 0;
+
+    wg->tasks[0].ops[1].type = OP_RELEASE;
+    wg->tasks[0].ops[1].resource_id = WG_SHARED_RESOURCE;
+    wg->tasks[0].ops[1].work_units = 0;
+
+    return wg;
+}
+
+void test_worker_bounded_retry(void) {
+    WaitForGraph* wfg = make_wfg();
+    flaky_attempts_left = 5;
+
+    const AllocationPolicy flaky_policy = { flaky_request, noop_release, 5 };
+    ResourceManager* rm = rm_create(0, &flaky_policy, wfg);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, WG_SHARED_RESOURCE) == 0);
+    WorkloadGenerator* wg = make_single_task_wg(rm);
+    Worker* worker = worker_init(0, wg);
+    assert(worker != NULL);
+
+    worker->running = true;
+    assert(worker_run(worker) == 0);
+
+    assert(worker->has_made_progress == true);
+    assert(worker->retry == 5);
+    assert(worker->yield == 0);
+
+    assert(worker_destroy(worker) == 0);
+    assert(wg_destroy(wg) == 0);
+    assert(rm_destroy(rm) == 0);
+    assert(wfg_destroy(wfg) == 0);
+    printf("[PASS] worker_bounded_retry\n");
+}
+
+void test_worker_bounded_retry_timeout(void) {
+    WaitForGraph* wfg = make_wfg();
+
+    const AllocationPolicy busy_policy = { always_busy_request, noop_release, 3 };
+    ResourceManager* rm = rm_create(0, &busy_policy, wfg);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, WG_SHARED_RESOURCE) == 0);
+    WorkloadGenerator* wg = make_single_task_wg(rm);
+    Worker* worker = worker_init(0, wg);
+    assert(worker != NULL);
+
+    worker->running = true;
+    assert(worker_run(worker) == ETIMEDOUT);
+
+    assert(worker->has_made_progress == false);
+    assert(worker->retry == 4);
+    assert(worker->yield == 4);
+
+    assert(worker_destroy(worker) == 0);
+    assert(wg_destroy(wg) == 0);
+    assert(rm_destroy(rm) == 0);
+    assert(wfg_destroy(wfg) == 0);
+    printf("[PASS] worker_bounded_retry_timeout\n");
+}
+
 int main(void) {
     test_generator_null_input();
     test_generator_init_destroy();
@@ -467,6 +565,8 @@ int main(void) {
     test_worker_executes_task_ops();
     test_worker_targets_only_own_tasks();
     test_worker_thread_lifecycle();
+    test_worker_bounded_retry();
+    test_worker_bounded_retry_timeout();
 
     printf("=========================\n");
     printf("All tests passed successfully!\n");
