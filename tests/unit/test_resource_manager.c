@@ -109,7 +109,7 @@ static int counting_release(ResourceManager* rm, int thread_id, int resource_id)
 }
 
 static void test_custom_policy(void) {
-    const AllocationPolicy counting_policy = { counting_request, counting_release };
+    const AllocationPolicy counting_policy = { counting_request, counting_release, 0 };
     ResourceManager* rm = rm_create(0, &counting_policy, NULL);
     assert(rm != NULL);
     assert(rm->policy == &counting_policy);
@@ -121,8 +121,12 @@ static void test_custom_policy(void) {
     assert(rm_set_policy(rm, &rm_blocking_policy) == 0);
     assert(rm->policy == &rm_blocking_policy);
 
-    const AllocationPolicy incomplete = { counting_request, NULL };
+    const AllocationPolicy incomplete = { counting_request, NULL, 0 };
     assert(rm_set_policy(rm, &incomplete) == EINVAL);
+
+    const AllocationPolicy negative_retry = { counting_request, counting_release, -1 };
+    assert(rm_set_policy(rm, &negative_retry) == EINVAL);
+
     assert(rm_set_policy(rm, NULL) == EINVAL);
     assert(rm->policy == &rm_blocking_policy);
 
@@ -166,16 +170,48 @@ static void test_ordered_policy(void) {
     printf("[PASS] ordered_policy\n");
 }
 
-static void test_bounded_retry_policy(void) {
-    ResourceManager* rm = rm_create(0, &rm_bounded_retry_policy, NULL);
+static void test_nonblocking_policy(void) {
+    assert(rm_nonblocking_policy.retry_limit == 0);
+
+    ResourceManager* rm = rm_create(0, &rm_nonblocking_policy, NULL);
     assert(rm != NULL);
+    assert(rm_retry_limit(rm) == 0);
     assert(rm_add_resource(rm, 1) == 0);
 
     //Uncontended acquisition succeeds immediately
     assert(rm_acquire(rm, 1, 1) == 0);
     assert(rm_release(rm, 1, 1) == 0);
 
-    //A busy resource is retried and then refused, instead of blocking
+    //A busy resource is reported immediately, without blocking or retrying
+    assert(rm_acquire(rm, 0, 1) == 0);
+    assert(rm_acquire(rm, 1, 1) == EBUSY);
+
+    //Once released, the same request succeeds
+    assert(rm_release(rm, 0, 1) == 0);
+    assert(rm_acquire(rm, 1, 1) == 0);
+
+    //Re-acquiring what we already own is an error
+    assert(rm_acquire(rm, 1, 1) == EDEADLK);
+    assert(rm_release(rm, 1, 1) == 0);
+
+    assert(rm_destroy(rm) == 0);
+
+    printf("[PASS] nonblocking_policy\n");
+}
+
+static void test_bounded_retry_policy(void) {
+    //The policy itself is non-blocking; the budget tells the worker to retry
+    assert(rm_bounded_retry_policy.retry_limit == RM_BOUNDED_RETRY_LIMIT);
+
+    ResourceManager* rm = rm_create(0, &rm_bounded_retry_policy, NULL);
+    assert(rm != NULL);
+    assert(rm_retry_limit(rm) == RM_BOUNDED_RETRY_LIMIT);
+    assert(rm_add_resource(rm, 1) == 0);
+
+    //One rm_acquire is one attempt; the worker performs the retry loop
+    assert(rm_acquire(rm, 1, 1) == 0);
+    assert(rm_release(rm, 1, 1) == 0);
+
     assert(rm_acquire(rm, 0, 1) == 0);
     assert(rm_acquire(rm, 1, 1) == EBUSY);
 
@@ -272,6 +308,7 @@ static void test_shared_release_semantics(void) {
         &rm_blocking_policy,
         &rm_prevention_policy,
         &rm_avoidance_policy,
+        &rm_nonblocking_policy,
         &rm_bounded_retry_policy,
         &rm_ordered_policy
     };
@@ -323,6 +360,7 @@ int main(void) {
     test_acquire_release_owner();
     test_custom_policy();
     test_ordered_policy();
+    test_nonblocking_policy();
     test_bounded_retry_policy();
     test_prevention_policy();
     test_avoidance_policy();

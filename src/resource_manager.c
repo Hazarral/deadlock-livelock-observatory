@@ -1,14 +1,11 @@
-//nanosleep is POSIX, and CMAKE_C_EXTENSIONS is OFF
-#define _POSIX_C_SOURCE 200809L
-
 #include "resource_manager.h"
 #include "constants.h"
+#include "obs_log.h"
 
 #include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <time.h>
 
 //The caller must hold rm->lock
 static Resource* find_resource(const ResourceManager* rm, int resource_id) {
@@ -339,6 +336,7 @@ static int avoidance_request(ResourceManager* rm, int thread_id, int resource_id
 
     if (!available[requested]) {
         pthread_mutex_unlock(&rm->lock);
+        obs_log_banker(thread_id, resource_id, -1, EAGAIN);
         return EAGAIN;
     }
 
@@ -347,11 +345,14 @@ static int avoidance_request(ResourceManager* rm, int thread_id, int resource_id
 
     if (!banker_state_is_safe(rm, allocation, available)) {
         pthread_mutex_unlock(&rm->lock);
+        obs_log_banker(thread_id, resource_id, 0, EAGAIN);
         return EAGAIN;
     }
 
     err = acquire_nowait(rm, resource, thread_id);
-    return err == EBUSY ? EAGAIN : err;
+    int result = err == EBUSY ? EAGAIN : err;
+    obs_log_banker(thread_id, resource_id, 1, result);
+    return result;
 }
 
 //Ordered blocking policy: remove the circular-wait Coffman condition.
@@ -389,97 +390,67 @@ static int ordered_request(ResourceManager* rm, int thread_id, int resource_id) 
     return acquire_wait(rm, resource, thread_id);
 }
 
-//Bounded retry policy: trylock, retry a limited number of times with a short
-//delay, then give up instead of waiting forever.
-#define RM_BOUNDED_RETRY_ATTEMPTS (10)
-#define RM_BOUNDED_RETRY_DELAY_NS (1 * 1000 * 1000L) //1 ms
-
-static void bounded_retry_delay(void) {
-    struct timespec remaining = { 0, RM_BOUNDED_RETRY_DELAY_NS };
-
-    while (nanosleep(&remaining, &remaining) != 0 && errno == EINTR) {
-    }
-}
-
-static int bounded_retry_request(ResourceManager* rm, int thread_id, int resource_id) {
+//Non-blocking policy: one trylock, EBUSY immediately when the resource is busy.
+//The bounded retry policy composes with this by letting the worker repeat the
+//same request up to its retry_limit.
+static int nonblocking_request(ResourceManager* rm, int thread_id, int resource_id) {
     if (thread_id < 0 || thread_id >= MAX_THREADS) {
         return EINVAL;
     }
 
-    for (int attempt = 0; attempt < RM_BOUNDED_RETRY_ATTEMPTS; attempt++) {
-        int err = pthread_mutex_lock(&rm->lock);
-        if (err != 0) {
-            return err;
-        }
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
 
-        Resource* resource = find_resource(rm, resource_id);
-        if (resource == NULL) {
-            pthread_mutex_unlock(&rm->lock);
-            return ENOENT;
-        }
-
-        if (resource->owner_thread_id == thread_id) {
-            pthread_mutex_unlock(&rm->lock);
-            return EDEADLK;
-        }
-
-        err = try_acquire_locked(resource, thread_id);
-        if (err == 0) {
-            pthread_mutex_unlock(&rm->lock);
-
-            if (rm->wfg != NULL) {
-                return wfg_clear(rm->wfg, thread_id);
-            }
-            return 0;
-        }
-
-        //Still busy: record who this thread is waiting for while it backs off
-        int owner = resource->owner_thread_id;
-        if (rm->wfg != NULL && owner != UNINITIALIZED_OWNER_ID && owner != thread_id) {
-            err = wfg_add_dependency(rm->wfg, thread_id, owner);
-            if (err != 0) {
-                pthread_mutex_unlock(&rm->lock);
-                return err;
-            }
-        }
-
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
         pthread_mutex_unlock(&rm->lock);
-
-        if (attempt + 1 < RM_BOUNDED_RETRY_ATTEMPTS) {
-            bounded_retry_delay();
-        }
+        return ENOENT;
     }
 
-    //Give up, and stop appearing as a waiter in the graph
-    if (rm->wfg != NULL) {
-        wfg_clear(rm->wfg, thread_id);
+    if (resource->owner_thread_id == thread_id) {
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
     }
-    return EBUSY;
+
+    return acquire_nowait(rm, resource, thread_id);
 }
 
 const AllocationPolicy rm_blocking_policy = {
     blocking_request,
-    common_release
+    common_release,
+    0
 };
 
 const AllocationPolicy rm_prevention_policy = {
     prevention_request,
-    common_release
+    common_release,
+    0
 };
 
 const AllocationPolicy rm_avoidance_policy = {
     avoidance_request,
-    common_release
+    common_release,
+    0
+};
+
+const AllocationPolicy rm_nonblocking_policy = {
+    nonblocking_request,
+    common_release,
+    0
 };
 
 const AllocationPolicy rm_bounded_retry_policy = {
-    bounded_retry_request,
-    common_release
+    nonblocking_request,
+    common_release,
+    RM_BOUNDED_RETRY_LIMIT
 };
 
 const AllocationPolicy rm_ordered_policy = {
     ordered_request,
-    common_release
+    common_release,
+    0
 };
 
 //Manager
@@ -586,7 +557,9 @@ int rm_acquire(ResourceManager* rm, int thread_id, int resource_id) {
     const AllocationPolicy* policy = rm->policy;
     pthread_mutex_unlock(&rm->lock);
 
-    return policy->request(rm, thread_id, resource_id);
+    int result = policy->request(rm, thread_id, resource_id);
+    obs_log_acquire(thread_id, resource_id, result);
+    return result;
 }
 
 int rm_release(ResourceManager* rm, int thread_id, int resource_id) {
@@ -601,11 +574,14 @@ int rm_release(ResourceManager* rm, int thread_id, int resource_id) {
     const AllocationPolicy* policy = rm->policy;
     pthread_mutex_unlock(&rm->lock);
 
-    return policy->release(rm, thread_id, resource_id);
+    int result = policy->release(rm, thread_id, resource_id);
+    obs_log_release(thread_id, resource_id, result);
+    return result;
 }
 
 int rm_set_policy(ResourceManager* rm, const AllocationPolicy* policy) {
-    if (rm == NULL || policy == NULL || policy->request == NULL || policy->release == NULL) {
+    if (rm == NULL || policy == NULL || policy->request == NULL ||
+        policy->release == NULL || policy->retry_limit < 0) {
         return EINVAL;
     }
 
@@ -616,4 +592,19 @@ int rm_set_policy(ResourceManager* rm, const AllocationPolicy* policy) {
     rm->policy = policy;
 
     return pthread_mutex_unlock(&rm->lock);
+}
+
+int rm_retry_limit(ResourceManager* rm) {
+    if (rm == NULL) {
+        return 0;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return 0;
+    }
+
+    int limit = rm->policy->retry_limit;
+    pthread_mutex_unlock(&rm->lock);
+    return limit;
 }

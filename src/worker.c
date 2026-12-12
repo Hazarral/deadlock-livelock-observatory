@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "worker.h"
 #include "resource_manager.h"
+#include "obs_log.h"
 
 #include <errno.h>
 #include <stdlib.h>
@@ -43,6 +44,58 @@ static void worker_release_all(ResourceManager* rm, int thread_id, int* held, in
     }
 }
 
+//The retry loop lives here, not in the policy: the policy supplies the budget,
+//and only EBUSY is retried. A blocking policy has budget 0, the bounded retry
+//policy uses RM_BOUNDED_RETRY_LIMIT.
+#define WORKER_RETRY_SLEEP_INTERVAL (1000)
+#define WORKER_RETRY_SLEEP_NS (1 * 1000 * 1000L) //1 ms
+
+static int worker_acquire(Worker* worker, int resource_id) {
+    ResourceManager* rm = worker->generator->rm;
+    int retry_limit = rm_retry_limit(rm);
+
+    int res = rm_acquire(rm, worker->thread_id, resource_id);
+    if (res == 0) {
+        return 0;
+    }
+
+    worker->retry++;
+    worker->yield++;
+    obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
+
+    if (res != EBUSY || retry_limit <= 0) {
+        return res;
+    }
+
+    for (int attempt = 0; attempt < retry_limit; attempt++) {
+        if (!worker->running) {
+            return EINTR;
+        }
+
+        //Give the detector a chance to poll on platforms with coarse sleeps
+        if ((attempt + 1) % WORKER_RETRY_SLEEP_INTERVAL == 0) {
+            struct timespec ts = { 0, WORKER_RETRY_SLEEP_NS };
+            (void)nanosleep(&ts, NULL);
+        }
+
+        res = rm_acquire(rm, worker->thread_id, resource_id);
+        if (res == 0) {
+            return 0;
+        }
+
+        worker->retry++;
+        worker->yield++;
+        obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
+
+        if (res != EBUSY) {
+            return res;
+        }
+    }
+
+    obs_log_retry_giveup(worker->thread_id, resource_id, retry_limit);
+    return ETIMEDOUT;
+}
+
 static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
     ResourceManager* rm = worker->generator->rm;
     if (rm == NULL) {
@@ -63,10 +116,14 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
 
         switch (op->type) {
             case OP_ACQUIRE:
-                res = rm_acquire(rm, worker->thread_id, op->resource_id);
+                res = worker_acquire(worker, op->resource_id);
                 if (res != 0) {
-                    worker->retry++;
-                    worker->yield++;
+                    //A hard retry timeout or stop request ends the task
+                    if (res == ETIMEDOUT || res == EINTR) {
+                        worker_release_all(rm, worker->thread_id, held, &held_count);
+                        return res;
+                    }
+                    //Other policy failures keep the old skip-and-continue behaviour
                     continue;
                 }
                 worker_remember_held(held, &held_count, op->resource_id);

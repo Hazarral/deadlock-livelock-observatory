@@ -19,6 +19,9 @@ typedef struct AllocationPolicy AllocationPolicy;
 struct AllocationPolicy {
     int (*request)(ResourceManager* rm, int thread_id, int resource_id);
     int (*release)(ResourceManager* rm, int thread_id, int resource_id);
+    //How many times the worker should retry EBUSY before giving up.
+    //0 means the policy is blocking or single-shot non-blocking.
+    int retry_limit;
 };
 
 struct ResourceManager {
@@ -41,8 +44,13 @@ extern const AllocationPolicy rm_blocking_policy;
 //Implementing additional policies
 extern const AllocationPolicy rm_prevention_policy;    //hold-and-wait prevention
 extern const AllocationPolicy rm_avoidance_policy;     //banker algorithm
-extern const AllocationPolicy rm_bounded_retry_policy; //trylock, limited retries and delay
+extern const AllocationPolicy rm_nonblocking_policy;   //one trylock, EBUSY when busy
+extern const AllocationPolicy rm_bounded_retry_policy; //non-blocking + worker retry budget
 extern const AllocationPolicy rm_ordered_policy;       //ordered blocking, validates the highest held resource id
+
+//Hard cap for the bounded retry policy. The livelock detector should use a
+//lower threshold (the runner default is 1000) so it can report before this.
+#define RM_BOUNDED_RETRY_LIMIT (10000)
 
 #define RM_DEFAULT_CAPACITY 4
 
@@ -66,5 +74,8 @@ int rm_acquire(ResourceManager* rm, int thread_id, int resource_id);
 int rm_release(ResourceManager* rm, int thread_id, int resource_id);
 
 int rm_set_policy(ResourceManager* rm, const AllocationPolicy* policy);
+
+//EBUSY retry budget of the current policy, 0 when it must not retry
+int rm_retry_limit(ResourceManager* rm);
 
 #endif // RESOURCE_MANAGER_H
