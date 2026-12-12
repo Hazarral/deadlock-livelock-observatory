@@ -113,7 +113,7 @@ static int always_busy(ResourceManager* rm, int tid, int rid) {
     (void)rm; (void)tid; (void)rid;
     return EBUSY;
 }
-static const AllocationPolicy busy_policy = { always_busy, always_busy };
+static const AllocationPolicy busy_policy = { always_busy, always_busy, 0 };
 
 typedef struct { ResourceManager* rm; Worker* w; } SpinArgs;
 

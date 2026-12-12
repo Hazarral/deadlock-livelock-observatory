@@ -1,7 +1,9 @@
 #include "resource_manager.h"
 #include "constants.h"
+#include "obs_log.h"
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 
@@ -39,27 +41,77 @@ static int grow_if_full(ResourceManager* rm) {
     return 0;
 }
 
-//Blocking policy
+//Shared policy helpers
+//These implement the parts every policy has in common, so each policy only
+//contains its own decision logic.
 
-static int blocking_request(ResourceManager* rm, int thread_id, int resource_id) {
-    int err = pthread_mutex_lock(&rm->lock);
+//The caller must hold rm->lock
+static bool thread_holds_any(const ResourceManager* rm, int thread_id) {
+    for (size_t i = 0; i < rm->count; i++) {
+        if (rm->resources[i]->owner_thread_id == thread_id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+//The caller must hold rm->lock
+//Returns true and stores the highest resource id the thread owns in *highest_id
+static bool highest_held_resource_id(const ResourceManager* rm, int thread_id, int* highest_id) {
+    bool found = false;
+
+    for (size_t i = 0; i < rm->count; i++) {
+        if (rm->resources[i]->owner_thread_id != thread_id) {
+            continue;
+        }
+
+        if (!found || rm->resources[i]->resource_id > *highest_id) {
+            *highest_id = rm->resources[i]->resource_id;
+            found = true;
+        }
+    }
+
+    return found;
+}
+
+//The caller must hold rm->lock
+//Tries to take the resource without blocking. On success the resource mutex
+//is locked and its owner is recorded; rm->lock is still held by the caller.
+static int try_acquire_locked(Resource* resource, int thread_id) {
+    if (pthread_mutex_trylock(&resource->mutex) != 0) {
+        return EBUSY;
+    }
+
+    resource->owner_thread_id = thread_id;
+    return 0;
+}
+
+//The caller must hold rm->lock
+//Takes a resource without waiting and always releases rm->lock.
+static int acquire_nowait(ResourceManager* rm, Resource* resource, int thread_id) {
+    int err = try_acquire_locked(resource, thread_id);
+    pthread_mutex_unlock(&rm->lock);
+
     if (err != 0) {
         return err;
     }
 
-    Resource* resource = find_resource(rm, resource_id);
-    if (resource == NULL) {
-        pthread_mutex_unlock(&rm->lock);
-        return ENOENT;
+    if (rm->wfg != NULL) {
+        return wfg_clear(rm->wfg, thread_id);
     }
+    return 0;
+}
 
+//The caller must hold rm->lock
+//Waits for a resource, releasing rm->lock while blocked.
+static int acquire_wait(ResourceManager* rm, Resource* resource, int thread_id) {
     int owner = resource->owner_thread_id;
 
     //Record who this thread is about to wait for, before blocking
     //The owner may change before we actually get the resource, the edge is then stale
     //for a moment, and it is cleared once the resource has been acquired
     if (rm->wfg != NULL && owner != UNINITIALIZED_OWNER_ID && owner != thread_id) {
-        err = wfg_add_dependency(rm->wfg, thread_id, owner);
+        int err = wfg_add_dependency(rm->wfg, thread_id, owner);
         if (err != 0) {
             pthread_mutex_unlock(&rm->lock);
             return err;
@@ -70,7 +122,7 @@ static int blocking_request(ResourceManager* rm, int thread_id, int resource_id)
     //Resources are only destroyed in rm_destroy, so the pointer stays valid
     pthread_mutex_unlock(&rm->lock);
 
-    err = lock(resource);
+    int err = lock(resource);
     if (err != 0) {
         if (rm->wfg != NULL) {
             wfg_clear(rm->wfg, thread_id);
@@ -89,7 +141,9 @@ static int blocking_request(ResourceManager* rm, int thread_id, int resource_id)
     return 0;
 }
 
-static int blocking_release(ResourceManager* rm, int thread_id, int resource_id) {
+//Release is the same for every policy: only the owner may release, and the
+//owner is cleared before the mutex is unlocked.
+static int common_release(ResourceManager* rm, int thread_id, int resource_id) {
     int err = pthread_mutex_lock(&rm->lock);
     if (err != 0) {
         return err;
@@ -113,9 +167,290 @@ static int blocking_release(ResourceManager* rm, int thread_id, int resource_id)
     return unlock(resource);
 }
 
+//Blocking policy
+
+static int blocking_request(ResourceManager* rm, int thread_id, int resource_id) {
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
+        pthread_mutex_unlock(&rm->lock);
+        return ENOENT;
+    }
+
+    //A thread cannot acquire what it already owns; a non-recursive mutex would deadlock
+    if (resource->owner_thread_id == thread_id) {
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
+    }
+
+    return acquire_wait(rm, resource, thread_id);
+}
+
+//Prevention policy: eliminate the "hold and wait" Coffman condition.
+//A thread that holds nothing may wait normally; a thread that already holds
+//a resource may only take one that is free right now, so it never waits
+//while holding something.
+static int prevention_request(ResourceManager* rm, int thread_id, int resource_id) {
+    if (thread_id < 0 || thread_id >= MAX_THREADS) {
+        return EINVAL;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
+        pthread_mutex_unlock(&rm->lock);
+        return ENOENT;
+    }
+
+    if (resource->owner_thread_id == thread_id) {
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
+    }
+
+    if (thread_holds_any(rm, thread_id)) {
+        //Never wait while holding a resource: take it now or give up
+        return acquire_nowait(rm, resource, thread_id);
+    }
+
+    return acquire_wait(rm, resource, thread_id);
+}
+
+static bool banker_max_claim(int thread_id, size_t resource_index) {
+    (void)thread_id;
+    (void)resource_index;
+    return true;
+}
+
+static bool banker_state_is_safe(const ResourceManager* rm,
+                                 const bool allocation[MAX_THREADS][MAX_RESOURCES],
+                                 const bool available[MAX_RESOURCES]) {
+    const size_t n = rm->count;
+
+    bool work[MAX_RESOURCES];
+    bool finish[MAX_THREADS];
+
+    for (size_t r = 0; r < n; r++) {
+        work[r] = available[r];
+    }
+
+    for (int t = 0; t < MAX_THREADS; t++) {
+        bool holds = false;
+        for (size_t r = 0; r < n; r++) {
+            if (allocation[t][r]) {
+                holds = true;
+                break;
+            }
+        }
+        finish[t] = !holds;
+    }
+
+    bool changed = true;
+    while (changed) {
+        changed = false;
+
+        for (int t = 0; t < MAX_THREADS; t++) {
+            if (finish[t]) {
+                continue;
+            }
+
+            bool can_finish = true;
+            for (size_t r = 0; r < n; r++) {
+                bool need = banker_max_claim(t, r) && !allocation[t][r];
+                if (need && !work[r]) {
+                    can_finish = false;
+                    break;
+                }
+            }
+            if (!can_finish) {
+                continue;
+            }
+
+            for (size_t r = 0; r < n; r++) {
+                if (allocation[t][r]) {
+                    work[r] = true;
+                }
+            }
+            finish[t] = true;
+            changed = true;
+        }
+    }
+
+    for (int t = 0; t < MAX_THREADS; t++) {
+        if (!finish[t]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static int avoidance_request(ResourceManager* rm, int thread_id, int resource_id) {
+    if (thread_id < 0 || thread_id >= MAX_THREADS) {
+        return EINVAL;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
+        pthread_mutex_unlock(&rm->lock);
+        return ENOENT;
+    }
+
+    if (rm->count > MAX_RESOURCES) {
+        pthread_mutex_unlock(&rm->lock);
+        return E2BIG;
+    }
+
+    if (resource->owner_thread_id == thread_id) {
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
+    }
+
+    size_t requested = 0;
+    while (requested < rm->count && rm->resources[requested] != resource) {
+        requested++;
+    }
+
+    bool allocation[MAX_THREADS][MAX_RESOURCES] = {{ false }};
+    bool available[MAX_RESOURCES] = { false };
+
+    for (size_t r = 0; r < rm->count; r++) {
+        int owner = rm->resources[r]->owner_thread_id;
+        if (owner == UNINITIALIZED_OWNER_ID) {
+            available[r] = true;
+        } else if (owner >= 0 && owner < MAX_THREADS) {
+            allocation[owner][r] = true;
+        }
+    }
+
+    if (!available[requested]) {
+        pthread_mutex_unlock(&rm->lock);
+        obs_log_banker(thread_id, resource_id, -1, EAGAIN);
+        return EAGAIN;
+    }
+
+    allocation[thread_id][requested] = true;
+    available[requested] = false;
+
+    if (!banker_state_is_safe(rm, allocation, available)) {
+        pthread_mutex_unlock(&rm->lock);
+        obs_log_banker(thread_id, resource_id, 0, EAGAIN);
+        return EAGAIN;
+    }
+
+    err = acquire_nowait(rm, resource, thread_id);
+    int result = err == EBUSY ? EAGAIN : err;
+    obs_log_banker(thread_id, resource_id, 1, result);
+    return result;
+}
+
+//Ordered blocking policy: remove the circular-wait Coffman condition.
+//A thread must request resources in strictly increasing resource_id order.
+//Because no cycle can be formed in the wait-for graph, deadlock is impossible.
+static int ordered_request(ResourceManager* rm, int thread_id, int resource_id) {
+    if (thread_id < 0 || thread_id >= MAX_THREADS) {
+        return EINVAL;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
+        pthread_mutex_unlock(&rm->lock);
+        return ENOENT;
+    }
+
+    if (resource->owner_thread_id == thread_id) {
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
+    }
+
+    int highest_id = 0;
+    if (highest_held_resource_id(rm, thread_id, &highest_id) &&
+        resource->resource_id <= highest_id) {
+        //Going backwards would allow a cycle, refuse instead of blocking
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
+    }
+
+    return acquire_wait(rm, resource, thread_id);
+}
+
+//Non-blocking policy: one trylock, EBUSY immediately when the resource is busy.
+//The bounded retry policy composes with this by letting the worker repeat the
+//same request up to its retry_limit.
+static int nonblocking_request(ResourceManager* rm, int thread_id, int resource_id) {
+    if (thread_id < 0 || thread_id >= MAX_THREADS) {
+        return EINVAL;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+
+    Resource* resource = find_resource(rm, resource_id);
+    if (resource == NULL) {
+        pthread_mutex_unlock(&rm->lock);
+        return ENOENT;
+    }
+
+    if (resource->owner_thread_id == thread_id) {
+        pthread_mutex_unlock(&rm->lock);
+        return EDEADLK;
+    }
+
+    return acquire_nowait(rm, resource, thread_id);
+}
+
 const AllocationPolicy rm_blocking_policy = {
     blocking_request,
-    blocking_release
+    common_release,
+    0
+};
+
+const AllocationPolicy rm_prevention_policy = {
+    prevention_request,
+    common_release,
+    0
+};
+
+const AllocationPolicy rm_avoidance_policy = {
+    avoidance_request,
+    common_release,
+    0
+};
+
+const AllocationPolicy rm_nonblocking_policy = {
+    nonblocking_request,
+    common_release,
+    0
+};
+
+const AllocationPolicy rm_bounded_retry_policy = {
+    nonblocking_request,
+    common_release,
+    RM_BOUNDED_RETRY_LIMIT
+};
+
+const AllocationPolicy rm_ordered_policy = {
+    ordered_request,
+    common_release,
+    0
 };
 
 //Manager
@@ -222,7 +557,9 @@ int rm_acquire(ResourceManager* rm, int thread_id, int resource_id) {
     const AllocationPolicy* policy = rm->policy;
     pthread_mutex_unlock(&rm->lock);
 
-    return policy->request(rm, thread_id, resource_id);
+    int result = policy->request(rm, thread_id, resource_id);
+    obs_log_acquire(thread_id, resource_id, result);
+    return result;
 }
 
 int rm_release(ResourceManager* rm, int thread_id, int resource_id) {
@@ -237,11 +574,14 @@ int rm_release(ResourceManager* rm, int thread_id, int resource_id) {
     const AllocationPolicy* policy = rm->policy;
     pthread_mutex_unlock(&rm->lock);
 
-    return policy->release(rm, thread_id, resource_id);
+    int result = policy->release(rm, thread_id, resource_id);
+    obs_log_release(thread_id, resource_id, result);
+    return result;
 }
 
 int rm_set_policy(ResourceManager* rm, const AllocationPolicy* policy) {
-    if (rm == NULL || policy == NULL || policy->request == NULL || policy->release == NULL) {
+    if (rm == NULL || policy == NULL || policy->request == NULL ||
+        policy->release == NULL || policy->retry_limit < 0) {
         return EINVAL;
     }
 
@@ -252,4 +592,19 @@ int rm_set_policy(ResourceManager* rm, const AllocationPolicy* policy) {
     rm->policy = policy;
 
     return pthread_mutex_unlock(&rm->lock);
+}
+
+int rm_retry_limit(ResourceManager* rm) {
+    if (rm == NULL) {
+        return 0;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return 0;
+    }
+
+    int limit = rm->policy->retry_limit;
+    pthread_mutex_unlock(&rm->lock);
+    return limit;
 }
