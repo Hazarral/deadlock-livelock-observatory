@@ -38,7 +38,29 @@ struct ResourceManager {
 //Nothing prevents deadlock, which is the point of the observatory
 extern const AllocationPolicy rm_blocking_policy;
 
+//The hold-and-wait policy: the requesting thread polls with try-lock (1 ms
+//between tries) and keeps whatever it already holds while waiting, forever
+//Like blocking it can deadlock, the wait is just polling instead of sleeping in the lock
+extern const AllocationPolicy rm_hold_and_wait_policy;
+
+//The no-preemption policy: the requesting thread waits in timed-lock slices
+//but never gives up and never takes the resource from its owner, it only
+//proceeds after the owner releases voluntarily, so it can deadlock like blocking
+extern const AllocationPolicy rm_no_preemption_policy;
+
+//The try-lock policy: a single try, EBUSY when the resource is held
+//It never waits, so it cannot deadlock, the caller must handle EBUSY itself
+extern const AllocationPolicy rm_try_lock_policy;
+
+//The bounded-retry policy: polls with try-lock for RM_BOUNDED_RETRY_ATTEMPTS
+//tries (RM_BOUNDED_RETRY_DELAY_MS apart), then fails with ETIMEDOUT
+//A short holder still lets the waiter through, a deadlocked cycle is broken
+//instead of lasting forever, at the price of the failed request
+extern const AllocationPolicy rm_bounded_retry_policy;
+
 #define RM_DEFAULT_CAPACITY 4
+#define RM_BOUNDED_RETRY_ATTEMPTS 100
+#define RM_BOUNDED_RETRY_DELAY_MS 1
 
 //initial_capacity == 0 uses RM_DEFAULT_CAPACITY, policy == NULL uses rm_blocking_policy
 //wfg may be NULL, then no waiting relationships are recorded

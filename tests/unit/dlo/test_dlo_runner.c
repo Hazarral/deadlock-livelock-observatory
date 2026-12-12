@@ -66,8 +66,8 @@ static void test_contention_completes(void) {
     printf("[PASS] contention_completes\n");
 }
 
-static void test_deadlock(void) {
-    Scenario* s = make("no_preemption", 2, 2);
+static void expect_deadlock(const char* policy) {
+    Scenario* s = make(policy, 2, 2);
     add(s, INSTRUCTION_ACQUIRE, 0, 0, 0);
     add(s, INSTRUCTION_ACQUIRE, 1, 1, 0);
     add(s, INSTRUCTION_WORK, 0, -1, 50);
@@ -80,9 +80,62 @@ static void test_deadlock(void) {
     assert(runner_run(s, &o, &r) == 0);
     assert(r.outcome == RUNNER_DEADLOCK);
     assert(r.cycle_length >= 2);
-    assert(r.abandoned); //both threads are stuck in a lock, the engine cannot be freed
+    assert(r.abandoned); //both threads are stuck waiting, the engine cannot be freed
     assert(scenario_destroy(s) == 0);
+}
+
+static void test_deadlock(void) {
+    expect_deadlock("no_preemption");
     printf("[PASS] deadlock\n");
+}
+
+//The indefinite-wait policies are all susceptible to the same deadlock:
+//blocking sleeps in the lock, hold_and_wait polls, no_preemption timed-waits
+static void test_indefinite_policies_deadlock(void) {
+    expect_deadlock("blocking");
+    expect_deadlock("hold_and_wait");
+    printf("[PASS] indefinite_policies_deadlock\n");
+}
+
+static void test_all_policy_names_accepted(void) {
+    //Every registered name runs, including bounded_retry from the .dlo files
+    static const char* names[] = {
+        "blocking", "hold_and_wait", "no_preemption",
+        "try_lock", "non_blocking", "bounded_retry", "timeout"
+    };
+
+    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        Scenario* s = make(names[i], 1, 1);
+        add(s, INSTRUCTION_ACQUIRE, 0, 0, 0);
+        add(s, INSTRUCTION_WORK, 0, -1, 5);
+        add(s, INSTRUCTION_RELEASE, 0, 0, 0);
+
+        RunnerOptions o = fast();
+        RunnerResult r;
+        assert(runner_run(s, &o, &r) == 0);
+        assert(r.outcome == RUNNER_COMPLETED);
+        assert(!r.abandoned);
+        assert(scenario_destroy(s) == 0);
+    }
+    printf("[PASS] all_policy_names_accepted\n");
+}
+
+static void test_bounded_retry_contention_completes(void) {
+    //One waiter retries until the short holder releases, inside its bound
+    Scenario* s = make("bounded_retry", 1, 2);
+    for (int t = 0; t < 2; t++) {
+        add(s, INSTRUCTION_ACQUIRE, t, 0, 0);
+        add(s, INSTRUCTION_WORK, t, -1, 10);
+        add(s, INSTRUCTION_RELEASE, t, 0, 0);
+    }
+
+    RunnerOptions o = fast();
+    RunnerResult r;
+    assert(runner_run(s, &o, &r) == 0);
+    assert(r.outcome == RUNNER_COMPLETED);
+    assert(!r.abandoned);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] bounded_retry_contention_completes\n");
 }
 
 static void test_timeout_without_cycle(void) {
@@ -187,6 +240,9 @@ int main(void) {
     test_completed();
     test_contention_completes();
     test_deadlock();
+    test_indefinite_policies_deadlock();
+    test_all_policy_names_accepted();
+    test_bounded_retry_contention_completes();
     test_timeout_without_cycle();
     test_error_release_not_held();
     test_thread_without_instructions();

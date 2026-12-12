@@ -148,6 +148,89 @@ static void test_null_and_invalid_arguments(void) {
     printf("[PASS] null_and_invalid_arguments\n");
 }
 
+static void test_try_lock_policy(void) {
+    ResourceManager* rm = rm_create(0, &rm_try_lock_policy, NULL);
+    assert(rm != NULL);
+    assert(rm->policy == &rm_try_lock_policy);
+    assert(rm_add_resource(rm, 1) == 0);
+
+    //Free resource is taken at once, owner enforced like every policy
+    assert(rm_acquire(rm, 0, 1) == 0);
+    assert(rm->resources[0]->owner_thread_id == 0);
+
+    //Held resource fails right away instead of blocking, owner untouched
+    assert(rm_acquire(rm, 1, 1) == EBUSY);
+    assert(rm->resources[0]->owner_thread_id == 0);
+
+    assert(rm_acquire(rm, 1, 99) == ENOENT);
+    assert(rm_release(rm, 1, 1) == EPERM);
+    assert(rm_release(rm, 0, 1) == 0);
+    assert(rm->resources[0]->owner_thread_id == UNINITIALIZED_OWNER_ID);
+
+    //After the release the other thread gets it at once
+    assert(rm_acquire(rm, 1, 1) == 0);
+    assert(rm_release(rm, 1, 1) == 0);
+    assert(rm_destroy(rm) == 0);
+
+    printf("[PASS] try_lock_policy\n");
+}
+
+static void test_bounded_retry_policy(void) {
+    ResourceManager* rm = rm_create(0, &rm_bounded_retry_policy, NULL);
+    assert(rm != NULL);
+    assert(rm->policy == &rm_bounded_retry_policy);
+    assert(rm_add_resource(rm, 1) == 0);
+
+    //Unknown resources fail at once, they are not retried until the bound
+    assert(rm_acquire(rm, 1, 99) == ENOENT);
+
+    assert(rm_acquire(rm, 0, 1) == 0);
+
+    //Held resource is retried for a while, then the request gives up
+    assert(rm_acquire(rm, 1, 1) == ETIMEDOUT);
+    assert(rm->resources[0]->owner_thread_id == 0);
+
+    assert(rm_release(rm, 0, 1) == 0);
+    assert(rm_acquire(rm, 1, 1) == 0);
+    assert(rm_release(rm, 1, 1) == 0);
+    assert(rm_destroy(rm) == 0);
+
+    printf("[PASS] bounded_retry_policy\n");
+}
+
+static void test_hold_and_wait_and_no_preemption_policies(void) {
+    //Each name is its own policy object, not an alias of blocking
+    assert(&rm_hold_and_wait_policy != &rm_blocking_policy);
+    assert(&rm_no_preemption_policy != &rm_blocking_policy);
+    assert(&rm_hold_and_wait_policy != &rm_no_preemption_policy);
+    assert(&rm_try_lock_policy != &rm_bounded_retry_policy);
+
+    const AllocationPolicy* policies[] = {
+        &rm_hold_and_wait_policy,
+        &rm_no_preemption_policy
+    };
+
+    //With no contention both waiting policies behave like blocking:
+    //a thread may hold one resource while acquiring the next, and only
+    //the owner can release either of them
+    for (size_t p = 0; p < sizeof(policies) / sizeof(policies[0]); p++) {
+        ResourceManager* rm = rm_create(0, policies[p], NULL);
+        assert(rm != NULL);
+        assert(rm_add_resource(rm, 1) == 0);
+        assert(rm_add_resource(rm, 2) == 0);
+
+        assert(rm_acquire(rm, 0, 1) == 0);
+        assert(rm_acquire(rm, 0, 2) == 0);
+        assert(rm_acquire(rm, 0, 99) == ENOENT);
+        assert(rm_release(rm, 1, 2) == EPERM);
+        assert(rm_release(rm, 0, 2) == 0);
+        assert(rm_release(rm, 0, 1) == 0);
+        assert(rm_destroy(rm) == 0);
+    }
+
+    printf("[PASS] hold_and_wait_and_no_preemption_policies\n");
+}
+
 int main(void) {
     test_create_destroy();
     test_buffer_doubles();
@@ -155,6 +238,9 @@ int main(void) {
     test_acquire_release_owner();
     test_custom_policy();
     test_null_and_invalid_arguments();
+    test_try_lock_policy();
+    test_bounded_retry_policy();
+    test_hold_and_wait_and_no_preemption_policies();
 
     printf("All unit resource manager tests passed!\n");
 
