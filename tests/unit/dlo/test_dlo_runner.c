@@ -85,6 +85,33 @@ static void test_deadlock(void) {
     printf("[PASS] deadlock\n");
 }
 
+static void test_ordered_prevents_deadlock(void) {
+    //NEGATIVE TEST: two threads grab the same two resources in opposite order.
+    //With "blocking" this is a classic deadlock. With "ordered" it must NOT deadlock.
+    Scenario* s = make("ordered", 2, 2);
+    //T1: R1 then R2
+    add(s, INSTRUCTION_ACQUIRE, 0, 0, 0);
+    add(s, INSTRUCTION_WORK, 0, -1, 50);
+    add(s, INSTRUCTION_ACQUIRE, 0, 1, 0);
+    add(s, INSTRUCTION_RELEASE, 0, 1, 0);
+    add(s, INSTRUCTION_RELEASE, 0, 0, 0);
+    //T2: R2 then R1 (the wrong order, this is what causes deadlock)
+    add(s, INSTRUCTION_ACQUIRE, 1, 1, 0);
+    add(s, INSTRUCTION_WORK, 1, -1, 50);
+    add(s, INSTRUCTION_ACQUIRE, 1, 0, 0);
+    add(s, INSTRUCTION_RELEASE, 1, 0, 0);
+    add(s, INSTRUCTION_RELEASE, 1, 1, 0);
+
+    RunnerOptions o = fast();
+    RunnerResult r;
+    assert(runner_run(s, &o, &r) == 0);
+    assert(r.outcome != RUNNER_DEADLOCK); //the rule refused the dangerous request
+    assert(r.cycle_length == 0);          //no circle ever formed
+    assert(!r.abandoned);                 //no thread was left stuck forever
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] ordered_prevents_deadlock (outcome: %s)\n", runner_outcome_name(r.outcome));
+}
+
 static void test_timeout_without_cycle(void) {
     //T1 never releases R1, T2 waits forever, but nobody waits in a circle
     Scenario* s = make(NULL, 1, 2);
