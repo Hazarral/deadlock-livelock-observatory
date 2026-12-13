@@ -92,6 +92,10 @@ if(BUILD_TESTING)
         tests/unit/test_worker.c
     )
 
+    add_executable(unit_test_recovery
+        tests/unit/test_recovery.c
+    )
+
     add_executable(unit_test_detector
         tests/unit/test_detector.c
     )
@@ -144,6 +148,10 @@ if(BUILD_TESTING)
         project_core
     )
 
+    target_link_libraries(unit_test_recovery PRIVATE
+        project_core
+    )
+
     target_link_libraries(unit_test_detector PRIVATE
         project_core
     )
@@ -178,6 +186,7 @@ if(BUILD_TESTING)
     enable_warnings(unit_test_resource_manager)
     enable_warnings(integration_test_resource_manager)
     enable_warnings(unit_test_worker)
+    enable_warnings(unit_test_recovery)
     enable_warnings(unit_test_detector)
     enable_warnings(integration_test_detector)
     enable_warnings(unit_test_dlo_lexer)
@@ -214,6 +223,11 @@ if(BUILD_TESTING)
     add_test(
         NAME IntegrationResourceTests
         COMMAND integration_test_resource
+    )
+
+    add_test(
+        NAME UnitRecoveryTests
+        COMMAND unit_test_recovery
     )
 
     add_test(
