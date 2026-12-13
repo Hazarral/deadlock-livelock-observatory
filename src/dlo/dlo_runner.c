@@ -16,6 +16,8 @@
 //A cycle must be seen on this many polls in a row before it counts as a deadlock
 //The wait-for graph can briefly hold a stale edge, a real deadlock never goes away
 #define RUNNER_DEADLOCK_CONFIRMATIONS 2
+#define RUNNER_LIVELOCK_IDLE_POLLS 3
+#define RUNNER_STARVATION_POLLS 2
 
 //Policy registry: maps the name written in the .dlo file to a policy
 //Only the blocking policy exists so far, new policies are added here
@@ -27,7 +29,12 @@ typedef struct PolicyEntry {
 static const PolicyEntry policy_registry[] = {
     { "blocking",      &rm_blocking_policy },
     { "hold_and_wait", &rm_blocking_policy },
-    { "no_preemption", &rm_blocking_policy }
+    { "no_preemption", &rm_blocking_policy },
+    { "prevention",    &rm_prevention_policy },
+    { "avoidance",     &rm_avoidance_policy },
+    { "ordered",       &rm_ordered_policy },
+    { "nonblocking",   &rm_nonblocking_policy },
+    { "bounded_retry", &rm_bounded_retry_policy }
 };
 
 typedef struct Engine {
@@ -257,7 +264,7 @@ RunnerOptions runner_default_options(void) {
     options.trace = NULL;
     return options;
 }
-
+//print out
 const char* runner_outcome_name(RunnerOutcome outcome) {
     switch (outcome) {
         case RUNNER_COMPLETED: return "completed";
@@ -265,6 +272,7 @@ const char* runner_outcome_name(RunnerOutcome outcome) {
         case RUNNER_LIVELOCK:  return "livelock";
         case RUNNER_TIMEOUT:   return "timeout";
         case RUNNER_ERROR:     return "error";
+        case RUNNER_STARVATION: return "starvation";
     }
     return "unknown";
 }
@@ -325,6 +333,9 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
     }
 
     int deadlock_streak = 0;
+    int last_total_acquires = 0;          // the total tally at the last poll
+    int idle_polls = 0;                   // polls in a row where nobody got anything
+    int stuck_polls[MAX_THREADS] = {0};   // for each thread: polls in a row it was stuck
     RunnerOutcome outcome = RUNNER_TIMEOUT;
 
     for (;;) {
@@ -355,20 +366,45 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
             deadlock_streak = 0;
         }
 
-        bool livelocked = false;
+        // QUESTION 1: Did ANYONE get a resource since the last poll?
+        // Add up every thread's tally...
+        int total_acquires = 0;
         for (int i = 0; i < engine.worker_count; i++) {
-            if (!worker_settled(engine.workers[i]) &&
-                detector_detect_livelock(engine.workers[i], options->livelock_retries)) {
+            total_acquires += engine.workers[i]->acquires;
+        }
+        // ...if the total went up, someone got something.
+        bool someone_progressed = total_acquires != last_total_acquires;
+        last_total_acquires = total_acquires;
+        // Count polls in a row where NOBODY got anything (back to 0 if someone did).
+        idle_polls = someone_progressed ? 0 : idle_polls + 1;
+
+        // QUESTION 2: Which threads are stuck, and for how long?
+        bool livelocked = false;
+        int starved_id = -1;   // -1 means "nobody starved (yet)"
+        for (int i = 0; i < engine.worker_count; i++) {
+            Worker* w = engine.workers[i];
+            // "stuck" = still running, failed 1000+ times, never finished
+            bool stuck = !worker_settled(w) && detector_detect_livelock(w, options->livelock_retries);
+            stuck_polls[i] = stuck ? stuck_polls[i] + 1 : 0;
+
+            // LIVELOCK rule: this thread is stuck AND the whole system is frozen
+            if (stuck && idle_polls >= RUNNER_LIVELOCK_IDLE_POLLS) {
                 livelocked = true;
             }
+            // STARVATION rule: this thread is stuck for a while BUT others get resources
+            if (stuck_polls[i] >= RUNNER_STARVATION_POLLS && idle_polls == 0) {
+                starved_id = w->thread_id;
+            }
         }
+
+        // Give the answer and stop watching
         if (livelocked) {
             outcome = RUNNER_LIVELOCK;
             break;
         }
-
-        if (now_ms() - start >= options->timeout_ms) {
-            outcome = RUNNER_TIMEOUT;
+        if (starved_id >= 0) {
+            result->starved_thread = starved_id;
+            outcome = RUNNER_STARVATION;
             break;
         }
     }

@@ -19,7 +19,8 @@ typedef enum RunnerOutcome {
     RUNNER_DEADLOCK,  //a cycle appeared in the wait-for graph
     RUNNER_LIVELOCK,  //a worker keeps retrying without making progress
     RUNNER_TIMEOUT,   //nothing finished and nothing was detected before the time limit
-    RUNNER_ERROR      //a thread failed, for example by releasing a resource it does not hold
+    RUNNER_ERROR,      //a thread failed, for example by releasing a resource it does not hold
+    RUNNER_STARVATION // one thread keeps losing while the others keep working
 } RunnerOutcome;
 
 typedef struct RunnerOptions {
@@ -33,6 +34,7 @@ typedef struct RunnerResult {
     RunnerOutcome outcome;
     int cycle[MAX_THREADS]; //thread ids of the cycle, only meaningful for RUNNER_DEADLOCK
     int cycle_length;
+    int starved_thread; // starved thread id 
     long elapsed_ms;
     //true when threads were still blocked at the end, they cannot be interrupted or joined
     //so the engine of this scenario was deliberately left allocated (see runner_run)
