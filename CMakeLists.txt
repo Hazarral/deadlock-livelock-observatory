@@ -259,6 +259,7 @@ if(BUILD_TESTING)
         NAME UnitDLORunnerTests
         COMMAND unit_test_dlo_runner
     )
+    set_tests_properties(UnitDLORunnerTests PROPERTIES TIMEOUT 60)
 
     add_test(
             NAME UnitDLOParserTests

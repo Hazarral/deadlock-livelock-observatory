@@ -320,6 +320,7 @@ int main(void) {
     test_empty_scenario();
     test_rejected_input();
     test_trace_and_names();
+    test_ordered_prevents_deadlock();
     printf("All runner tests passed\n");
     return 0;
 }
