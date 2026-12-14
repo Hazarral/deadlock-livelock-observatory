@@ -47,7 +47,8 @@ static void worker_release_all(ResourceManager* rm, int thread_id, int* held, in
 //The retry loop lives here, not in the policy: the policy supplies the budget,
 //and only EBUSY is retried. A blocking policy has budget 0, the bounded retry
 //policy uses RM_BOUNDED_RETRY_LIMIT.
-#define WORKER_RETRY_SLEEP_INTERVAL (1000)
+#define WORKER_RETRY_LOG_INTERVAL 100
+#define WORKER_RETRY_SLEEP_INTERVAL (100)
 #define WORKER_RETRY_SLEEP_NS (1 * 1000 * 1000L) //1 ms
 
 static int worker_acquire(Worker* worker, int resource_id) {
@@ -85,7 +86,11 @@ static int worker_acquire(Worker* worker, int resource_id) {
 
         worker->retry++;
         worker->yield++;
-        obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
+
+        //Log after some interval to reduce logging frequency (too much will flood the terminal)
+        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || res != EBUSY) {
+            obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
+        }
 
         if (res != EBUSY) {
             return res;
@@ -127,6 +132,7 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
                     continue;
                 }
                 worker_remember_held(held, &held_count, op->resource_id);
+                worker->acquires++;
                 worker->yield = 0;
                 break;
 
@@ -182,7 +188,7 @@ Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
     worker->generator = generator;
     worker->retry = 0;
     worker->yield = 0;
-    worker->acquires++;
+    worker->acquires = 0;
     worker->has_made_progress = false;
     worker->thread = 0;
     worker->started = false;

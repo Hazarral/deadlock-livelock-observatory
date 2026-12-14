@@ -60,6 +60,6 @@ const char* runner_outcome_name(RunnerOutcome outcome);
 //  ENOMEM  allocation failed
 //  or the error of a failing engine call
 //A scenario that could not be run never starts any thread
-int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerResult* result);
+int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerResult* result, bool detector_enabled);
 
 #endif //DLO_RUNNER_H

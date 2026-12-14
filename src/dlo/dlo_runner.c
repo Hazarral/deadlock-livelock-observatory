@@ -164,7 +164,7 @@ static void engine_destroy(Engine* e) {
 }
 
 // builds the engine, no thread is started, so a failure can simply destroy what exists
-static int engine_build(Engine* e, const Scenario* scenario, const AllocationPolicy* policy) {
+static int engine_build(Engine* e, const Scenario* scenario, const AllocationPolicy* policy, bool detection_enabled) {
     memset(e, 0, sizeof(*e));
     int err = 0;
 
@@ -193,10 +193,13 @@ static int engine_build(Engine* e, const Scenario* scenario, const AllocationPol
     
     fill_workload(e->wg, scenario);
 
-    e->detector = detector_init(e->wfg);
-    if (e->detector == NULL) { 
-        err = ENOMEM; 
-        goto fail; 
+    if (detection_enabled) {
+        e->detector = detector_init(e->wfg);
+
+        if (e->detector == NULL) {
+            err = ENOMEM;
+            goto fail;
+        }
     }
 
     e->recovery = recovery_init(e->rm);
@@ -334,7 +337,7 @@ const char* runner_outcome_name(RunnerOutcome outcome) {
     return "unknown";
 }
 
-int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerResult* result) {
+int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerResult* result, bool detector_enabled) {
     if (scenario == NULL || result == NULL) {
         return EINVAL;
     }
@@ -361,7 +364,7 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
     }
 
     Engine engine;
-    err = engine_build(&engine, scenario, policy);
+    err = engine_build(&engine, scenario, policy, detector_enabled);
     if (err != 0) {
         return err;
     }
@@ -408,71 +411,80 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
             break;
         }
 
-        int cycle[MAX_THREADS];
-        int cycle_length = 0;
-        if (detector_detect_deadlock(engine.detector, cycle, &cycle_length, MAX_THREADS) == EDEADLK) {
-            deadlock_streak++;
-            if (deadlock_streak >= RUNNER_DEADLOCK_CONFIRMATIONS) {
-                if (cycle_length > MAX_THREADS) cycle_length = MAX_THREADS;
-                memcpy(result->cycle, cycle, (size_t)cycle_length * sizeof(int));
-                result->cycle_length = cycle_length;
-                if (options->recover) {
-                    if (trace != NULL) {
-                        trace_cycle(trace, scenario, result);
+        if (engine.detector != NULL) {
+            int cycle[MAX_THREADS];
+            int cycle_length = 0;
+            if (detector_detect_deadlock(engine.detector, cycle, &cycle_length, MAX_THREADS) == EDEADLK) {
+                deadlock_streak++;
+                if (deadlock_streak >= RUNNER_DEADLOCK_CONFIRMATIONS) {
+                    obs_log_message("DETECTOR", "Deadlock confirmed after %d consecutive polls", deadlock_streak);
+
+                    if (cycle_length > MAX_THREADS) cycle_length = MAX_THREADS;
+                    memcpy(result->cycle, cycle, (size_t)cycle_length * sizeof(int));
+                    result->cycle_length = cycle_length;
+                    if (options->recover) {
+                        if (trace != NULL) {
+                            trace_cycle(trace, scenario, result);
+                        }
+                        if (recover(&engine, scenario, trace, result) == 0) {
+                            deadlock_streak = 0;
+                            continue; //the others carry on, another cycle may still form
+                        }
                     }
-                    if (recover(&engine, scenario, trace, result) == 0) {
-                        deadlock_streak = 0;
-                        continue; //the others carry on, another cycle may still form
-                    }
+                    outcome = RUNNER_DEADLOCK;
+                    break;
                 }
-                outcome = RUNNER_DEADLOCK;
+            } else {
+                deadlock_streak = 0;
+            }
+
+            // QUESTION 1: Did ANYONE get a resource since the last poll?
+            // Add up every thread's tally...
+            int total_acquires = 0;
+            for (int i = 0; i < engine.worker_count; i++) {
+                total_acquires += engine.workers[i]->acquires;
+            }
+            // ...if the total went up, someone got something.
+            bool someone_progressed = total_acquires != last_total_acquires;
+            last_total_acquires = total_acquires;
+            // Count polls in a row where NOBODY got anything (back to 0 if someone did).
+            idle_polls = someone_progressed ? 0 : idle_polls + 1;
+
+            // QUESTION 2: Which threads are stuck, and for how long?
+            bool livelocked = false;
+            int starved_id = -1;   // -1 means "nobody starved (yet)"
+            for (int i = 0; i < engine.worker_count; i++) {
+                Worker* w = engine.workers[i];
+                // "stuck" = still running, failed 1000+ times, never finished
+                bool stuck = !worker_settled(w) && detector_detect_livelock(w, options->livelock_retries);
+                stuck_polls[i] = stuck ? stuck_polls[i] + 1 : 0;
+
+                // LIVELOCK rule: this thread is stuck AND the whole system is frozen
+                if (stuck && idle_polls >= RUNNER_LIVELOCK_IDLE_POLLS) {
+                    livelocked = true;
+                }
+                // STARVATION rule: this thread is stuck for a while BUT others get resources
+                if (stuck_polls[i] >= RUNNER_STARVATION_POLLS && idle_polls == 0) {
+                    starved_id = w->thread_id;
+                }
+            }
+
+            // Give the answer and stop watching
+            if (livelocked) {
+                obs_log_message("DETECTOR", "Livelock confirmed after %d idle polls", idle_polls);
+
+                outcome = RUNNER_LIVELOCK;
                 break;
             }
-        } else {
-            deadlock_streak = 0;
-        }
+            if (starved_id >= 0) {
+                obs_log_message("DETECTOR", "Starvation detected for T%d", starved_id);
 
-        // QUESTION 1: Did ANYONE get a resource since the last poll?
-        // Add up every thread's tally...
-        int total_acquires = 0;
-        for (int i = 0; i < engine.worker_count; i++) {
-            total_acquires += engine.workers[i]->acquires;
-        }
-        // ...if the total went up, someone got something.
-        bool someone_progressed = total_acquires != last_total_acquires;
-        last_total_acquires = total_acquires;
-        // Count polls in a row where NOBODY got anything (back to 0 if someone did).
-        idle_polls = someone_progressed ? 0 : idle_polls + 1;
-
-        // QUESTION 2: Which threads are stuck, and for how long?
-        bool livelocked = false;
-        int starved_id = -1;   // -1 means "nobody starved (yet)"
-        for (int i = 0; i < engine.worker_count; i++) {
-            Worker* w = engine.workers[i];
-            // "stuck" = still running, failed 1000+ times, never finished
-            bool stuck = !worker_settled(w) && detector_detect_livelock(w, options->livelock_retries);
-            stuck_polls[i] = stuck ? stuck_polls[i] + 1 : 0;
-
-            // LIVELOCK rule: this thread is stuck AND the whole system is frozen
-            if (stuck && idle_polls >= RUNNER_LIVELOCK_IDLE_POLLS) {
-                livelocked = true;
-            }
-            // STARVATION rule: this thread is stuck for a while BUT others get resources
-            if (stuck_polls[i] >= RUNNER_STARVATION_POLLS && idle_polls == 0) {
-                starved_id = w->thread_id;
+                result->starved_thread = starved_id;
+                outcome = RUNNER_STARVATION;
+                break;
             }
         }
-
-        // Give the answer and stop watching
-        if (livelocked) {
-            outcome = RUNNER_LIVELOCK;
-            break;
-        }
-        if (starved_id >= 0) {
-            result->starved_thread = starved_id;
-            outcome = RUNNER_STARVATION;
-            break;
-        }
+        
         if (now_ms() - start > options->timeout_ms) {
             outcome = RUNNER_TIMEOUT;
             break;

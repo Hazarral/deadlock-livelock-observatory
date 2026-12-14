@@ -42,6 +42,12 @@ target_link_libraries(deadlock_livelock_observatory PRIVATE
     project_core
 )
 
+target_compile_definitions(project_core PRIVATE
+    DLO_LOG_DIR="${PROJECT_SOURCE_DIR}/log"
+)
+
+file(MAKE_DIRECTORY "${PROJECT_SOURCE_DIR}/log")
+
 function(enable_warnings TARGET_NAME)
     if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${TARGET_NAME} PRIVATE
