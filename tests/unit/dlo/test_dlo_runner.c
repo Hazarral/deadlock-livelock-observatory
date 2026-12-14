@@ -42,7 +42,7 @@ static void test_completed(void) {
 
     RunnerOptions o = fast();
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_COMPLETED);
     assert(!r.abandoned);
     assert(scenario_destroy(s) == 0);
@@ -60,7 +60,7 @@ static void test_contention_completes(void) {
 
     RunnerOptions o = fast();
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_COMPLETED);
     assert(scenario_destroy(s) == 0);
     printf("[PASS] contention_completes\n");
@@ -77,7 +77,7 @@ static void test_deadlock(void) {
 
     RunnerOptions o = fast();
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_DEADLOCK);
     assert(r.cycle_length >= 2);
     assert(r.abandoned); //both threads are stuck in a lock, the engine cannot be freed
@@ -104,7 +104,7 @@ static void test_ordered_prevents_deadlock(void) {
 
     RunnerOptions o = fast();
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome != RUNNER_DEADLOCK); //the rule refused the dangerous request
     assert(r.cycle_length == 0);          //no circle ever formed
     assert(!r.abandoned);                 //no thread was left stuck forever
@@ -121,7 +121,7 @@ static void test_timeout_without_cycle(void) {
     RunnerOptions o = fast();
     o.timeout_ms = 400;
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_TIMEOUT);
     assert(r.abandoned);
     assert(scenario_destroy(s) == 0);
@@ -134,7 +134,7 @@ static void test_error_release_not_held(void) {
 
     RunnerOptions o = fast();
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_ERROR);
     assert(!r.abandoned);
     assert(scenario_destroy(s) == 0);
@@ -148,7 +148,7 @@ static void test_thread_without_instructions(void) {
 
     RunnerOptions o = fast();
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_COMPLETED);
     assert(scenario_destroy(s) == 0);
     printf("[PASS] thread_without_instructions\n");
@@ -157,7 +157,7 @@ static void test_thread_without_instructions(void) {
 static void test_empty_scenario(void) {
     Scenario* s = make(NULL, 0, 0);
     RunnerResult r;
-    assert(runner_run(s, NULL, &r) == 0);
+    assert(runner_run(s, NULL, &r, true) == 0);
     assert(r.outcome == RUNNER_COMPLETED);
     assert(scenario_destroy(s) == 0);
     printf("[PASS] empty_scenario\n");
@@ -167,22 +167,22 @@ static void test_rejected_input(void) {
     RunnerResult r;
     RunnerOptions o = fast();
 
-    assert(runner_run(NULL, &o, &r) == EINVAL);
+    assert(runner_run(NULL, &o, &r, true) == EINVAL);
 
     Scenario* s = make("no_such_policy", 1, 1);
-    assert(runner_run(s, &o, &r) == EINVAL);
+    assert(runner_run(s, &o, &r, true) == EINVAL);
     assert(scenario_destroy(s) == 0);
 
     s = make(NULL, 1, 1);
     o.timeout_ms = 0;
-    assert(runner_run(s, &o, &r) == EINVAL);
+    assert(runner_run(s, &o, &r, true) == EINVAL);
     assert(scenario_destroy(s) == 0);
 
     //More instructions for one thread than a task can hold
     s = make(NULL, 1, 1);
     for (int i = 0; i < MAX_TASK_OPS + 1; i++) add(s, INSTRUCTION_WORK, 0, -1, 1);
     o = fast();
-    assert(runner_run(s, &o, &r) == E2BIG);
+    assert(runner_run(s, &o, &r, true) == E2BIG);
     assert(scenario_destroy(s) == 0);
     printf("[PASS] rejected_input\n");
 }
@@ -197,7 +197,7 @@ static void test_trace_and_names(void) {
     RunnerOptions o = fast();
     o.trace = f;
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     rewind(f);
     size_t n = fread(buffer, 1, sizeof(buffer) - 1, f);
     buffer[n] = '\0';
@@ -231,7 +231,7 @@ static void test_recovers_three_thread_cycle(void) {
     o.recover = true;
     o.trace = f;
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_RECOVERED);
     assert(r.victim_count == 1);
     assert(r.victims[0] == 2); //all hold one resource, so the last declared goes
@@ -263,7 +263,7 @@ static void test_recovery_cancels_thread_holding_least(void) {
     RunnerOptions o = fast();
     o.recover = true;
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_RECOVERED);
     assert(r.victim_count == 1);
     assert(r.victims[0] == 0);
@@ -282,7 +282,7 @@ static void test_recovers_two_separate_cycles(void) {
     RunnerOptions o = fast();
     o.recover = true;
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_RECOVERED);
     assert(r.victim_count == 2);
     assert(r.victims[0] + r.victims[1] == 4); //T2 (id 1) and T4 (id 3)
@@ -299,7 +299,7 @@ static void test_recovery_on_without_deadlock(void) {
     RunnerOptions o = fast();
     o.recover = true;
     RunnerResult r;
-    assert(runner_run(s, &o, &r) == 0);
+    assert(runner_run(s, &o, &r, true) == 0);
     assert(r.outcome == RUNNER_COMPLETED);
     assert(r.victim_count == 0);
     assert(scenario_destroy(s) == 0);

@@ -47,12 +47,12 @@ static char* read_file(FILE* file) {
     return content;
 }
 
-void run_deadlock_livelock_observatory(bool enable_obs_log, bool enable_detector) {
+void run_deadlock_livelock_observatory(bool obs_log_enabled, bool detector_enabled) {
     if (obs_log_init(LOG_PATH, true) != 0) {
         fprintf(stderr, "Could not open %s\n", LOG_PATH);
     }
 
-    obs_log_enable(enable_obs_log);
+    obs_log_enable(obs_log_enabled);
 
     printf("Welcome to Deadlock-Livelock Observatory :3\n");
 
@@ -116,7 +116,7 @@ void run_deadlock_livelock_observatory(bool enable_obs_log, bool enable_detector
         //PARSE_SUCCESS here
         //Use default options (NULL) and store result (runner_run will allocate)
         RunnerResult result;
-        int err = runner_run(scenario, NULL, &result);
+        int err = runner_run(scenario, NULL, &result, detector_enabled);
 
         if (err != 0) {
             fprintf(stderr, "Error: runner failed with error %d\n", err);
