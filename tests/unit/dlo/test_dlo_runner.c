@@ -314,6 +314,7 @@ int main(void) {
     test_completed();
     test_contention_completes();
     test_deadlock();
+    test_ordered_prevents_deadlock();
     test_timeout_without_cycle();
     test_error_release_not_held();
     test_thread_without_instructions();
