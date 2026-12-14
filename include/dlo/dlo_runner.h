@@ -20,13 +20,15 @@ typedef enum RunnerOutcome {
     RUNNER_LIVELOCK,  //a worker keeps retrying without making progress
     RUNNER_TIMEOUT,   //nothing finished and nothing was detected before the time limit
     RUNNER_ERROR,      //a thread failed, for example by releasing a resource it does not hold
-    RUNNER_STARVATION // one thread keeps losing while the others keep working
+    RUNNER_STARVATION, // one thread keeps losing while the others keep working
+    RUNNER_RECOVERED   //every deadlock was broken by cancelling a victim, the rest finished
 } RunnerOutcome;
 
 typedef struct RunnerOptions {
     int timeout_ms;       //give up after this long, must be > 0
     int poll_interval_ms; //how often the detector is asked, must be > 0
     int livelock_retries; //retry threshold handed to the livelock detector, must be > 0
+    bool recover;         //cancel a victim on deadlock instead of ending the run
     FILE* trace;          //NULL = silent, otherwise [TRACE] lines are written here (verbose mode)
 } RunnerOptions;
 
@@ -35,16 +37,19 @@ typedef struct RunnerResult {
     int cycle[MAX_THREADS]; //thread ids of the cycle, only meaningful for RUNNER_DEADLOCK
     int cycle_length;
     int starved_thread; // starved thread id 
+    int victims[MAX_THREADS]; //cancelled threads, in the order they were cancelled
+    int victim_count;
+    long recovery_us;     //total time from each cancel until its victim had let go and ended
     long elapsed_ms;
     //true when threads were still blocked at the end, they cannot be interrupted or joined
     //so the engine of this scenario was deliberately left allocated (see runner_run)
     bool abandoned;
 } RunnerResult;
 
-//timeout 3000 ms, poll every 10 ms, livelock after 1000 retries, no trace
+//timeout 3000 ms, poll every 10 ms, livelock after 1000 retries, no recovery, no trace
 RunnerOptions runner_default_options(void);
 
-//"completed", "deadlock", "livelock", "timeout" or "error"
+//"completed", "deadlock", "livelock", "timeout", "error", "starvation" or "recovered"
 const char* runner_outcome_name(RunnerOutcome outcome);
 
 //Runs the scenario and fills result, options == NULL uses runner_default_options

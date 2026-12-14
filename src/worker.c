@@ -118,8 +118,8 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
             case OP_ACQUIRE:
                 res = worker_acquire(worker, op->resource_id);
                 if (res != 0) {
-                    //A hard retry timeout or stop request ends the task
-                    if (res == ETIMEDOUT || res == EINTR) {
+                    //A hard retry timeout, stop request or cancellation ends the task
+                    if (res == ETIMEDOUT || res == EINTR || res == ECANCELED) {
                         worker_release_all(rm, worker->thread_id, held, &held_count);
                         return res;
                     }

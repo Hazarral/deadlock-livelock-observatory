@@ -6,10 +6,12 @@
 #include <time.h>
 
 #include "detector.h"
+#include "recovery.h"
 #include "resource_manager.h"
 #include "wfg.h"
 #include "worker.h"
 #include "workload_generator.h"
+#include "obs_log.h"
 
 //How long stopped workers get to leave before the engine is declared stuck
 #define RUNNER_STOP_GRACE_MS 200
@@ -42,6 +44,7 @@ typedef struct Engine {
     ResourceManager* rm;
     WorkloadGenerator* wg;
     Detector* detector;
+    RecoveryEngine* recovery;
     Worker* workers[MAX_THREADS];
     int worker_count;
 } Engine;
@@ -50,6 +53,12 @@ static long now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (long)ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+static long now_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long)ts.tv_sec * 1000000L + ts.tv_nsec / 1000L;
 }
 
 static void sleep_ms(int ms) {
@@ -145,6 +154,7 @@ static void engine_destroy(Engine* e) {
     for (int i = 0; i < e->worker_count; i++) {
         worker_destroy(e->workers[i]); //joins the thread
     }
+    if (e->recovery != NULL) recovery_destroy(e->recovery);
     if (e->detector != NULL) detector_destroy(e->detector);
     if (e->wg != NULL) wg_destroy(e->wg);
     //rm_destroy reports resources that are still locked, for example by a thread that finished
@@ -189,6 +199,12 @@ static int engine_build(Engine* e, const Scenario* scenario, const AllocationPol
         goto fail; 
     }
 
+    e->recovery = recovery_init(e->rm);
+    if (e->recovery == NULL) {
+        err = ENOMEM;
+        goto fail;
+    }
+
     for (int t = 0; t < (int)scenario->thread_count; t++) {
         bool has_task = false;
         for (int i = 0; i < e->wg->task_count; i++) {
@@ -221,7 +237,10 @@ static bool all_settled(const Engine* e) {
 static bool any_failed(const Engine* e) {
     for (int i = 0; i < e->worker_count; i++) {
         const Worker* w = e->workers[i];
-        if (w->finished && !w->has_made_progress) return true;
+        //a cancelled victim stopping early is the recovery working, not a failure
+        if (w->finished && !w->has_made_progress && !rm_is_cancelled(e->rm, w->thread_id)) {
+            return true;
+        }
     }
     return false;
 }
@@ -256,11 +275,48 @@ static void trace_cycle(FILE* out, const Scenario* scenario, const RunnerResult*
     fprintf(out, "\n");
 }
 
+//Cancels one thread of the cycle and waits until it has let go of everything
+static int recover(Engine* e, const Scenario* scenario, FILE* trace, RunnerResult* result) {
+    int victim = recovery_select_victim(e->recovery, result->cycle, result->cycle_length);
+    Worker* worker = NULL;
+    for (int i = 0; i < e->worker_count; i++) {
+        if (e->workers[i]->thread_id == victim) worker = e->workers[i];
+    }
+    //a victim that was already cancelled means recovery did not break the cycle
+    if (worker == NULL || rm_is_cancelled(e->rm, victim)) {
+        return EDEADLK;
+    }
+
+    const long start = now_us();
+    int err = recovery_cancel_victim(e->recovery, victim);
+    if (err != 0) {
+        return err;
+    }
+
+    for (int waited = 0; waited < RUNNER_STOP_GRACE_MS && !worker_settled(worker); waited++) {
+        sleep_ms(1);
+    }
+    if (!worker_settled(worker)) {
+        return ETIMEDOUT;
+    }
+
+    const long took = now_us() - start;
+    result->recovery_us += took;
+    result->victims[result->victim_count++] = victim;
+    obs_log_message("RECOVERY", "victim thread id %d ended after %ld us", victim, took);
+    if (trace != NULL) {
+        fprintf(trace, "[TRACE] Recovery: cancelled %s, released its resources after %ld us\n",
+                scenario->threads[victim], took);
+    }
+    return 0;
+}
+
 RunnerOptions runner_default_options(void) {
     RunnerOptions options;
     options.timeout_ms = 3000;
     options.poll_interval_ms = 10;
     options.livelock_retries = 1000;
+    options.recover = false;
     options.trace = NULL;
     return options;
 }
@@ -273,6 +329,7 @@ const char* runner_outcome_name(RunnerOutcome outcome) {
         case RUNNER_TIMEOUT:   return "timeout";
         case RUNNER_ERROR:     return "error";
         case RUNNER_STARVATION: return "starvation";
+        case RUNNER_RECOVERED: return "recovered";
     }
     return "unknown";
 }
@@ -347,7 +404,7 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
         }
 
         if (all_settled(&engine)) {
-            outcome = RUNNER_COMPLETED;
+            outcome = result->victim_count > 0 ? RUNNER_RECOVERED : RUNNER_COMPLETED;
             break;
         }
 
@@ -359,6 +416,15 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
                 if (cycle_length > MAX_THREADS) cycle_length = MAX_THREADS;
                 memcpy(result->cycle, cycle, (size_t)cycle_length * sizeof(int));
                 result->cycle_length = cycle_length;
+                if (options->recover) {
+                    if (trace != NULL) {
+                        trace_cycle(trace, scenario, result);
+                    }
+                    if (recover(&engine, scenario, trace, result) == 0) {
+                        deadlock_streak = 0;
+                        continue; //the others carry on, another cycle may still form
+                    }
+                }
                 outcome = RUNNER_DEADLOCK;
                 break;
             }
@@ -407,13 +473,17 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
             outcome = RUNNER_STARVATION;
             break;
         }
+        if (now_ms() - start > options->timeout_ms) {
+            outcome = RUNNER_TIMEOUT;
+            break;
+        }
     }
 
     result->outcome = outcome;
     result->elapsed_ms = now_ms() - start;
 
     if (trace != NULL) {
-        if (outcome == RUNNER_DEADLOCK) {
+        if (outcome == RUNNER_DEADLOCK && !options->recover) {
             trace_cycle(trace, scenario, result);
         }
         fprintf(trace, "[TRACE] Scenario ended: %s after %ld ms\n", runner_outcome_name(outcome), result->elapsed_ms);

@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 //The caller must hold rm->lock
 static Resource* find_resource(const ResourceManager* rm, int resource_id) {
@@ -103,42 +104,88 @@ static int acquire_nowait(ResourceManager* rm, Resource* resource, int thread_id
 }
 
 //The caller must hold rm->lock
-//Waits for a resource, releasing rm->lock while blocked.
-static int acquire_wait(ResourceManager* rm, Resource* resource, int thread_id) {
+static bool is_cancelled_locked(const ResourceManager* rm, int thread_id) {
+    return thread_id >= 0 && thread_id < MAX_THREADS && rm->cancelled[thread_id];
+}
+
+//The caller must hold rm->lock
+//Points the waiter's edge at whoever owns the resource now. waiting_on is the owner the
+//edge currently points at, UNINITIALIZED_OWNER_ID when there is no edge
+static int update_wait_edge(ResourceManager* rm, const Resource* resource, int thread_id,
+                            int* waiting_on) {
     int owner = resource->owner_thread_id;
+    if (owner == thread_id) {
+        owner = UNINITIALIZED_OWNER_ID;
+    }
+    if (rm->wfg == NULL || owner == *waiting_on) {
+        return 0;
+    }
 
-    //Record who this thread is about to wait for, before blocking
-    //The owner may change before we actually get the resource, the edge is then stale
-    //for a moment, and it is cleared once the resource has been acquired
-    if (rm->wfg != NULL && owner != UNINITIALIZED_OWNER_ID && owner != thread_id) {
-        int err = wfg_add_dependency(rm->wfg, thread_id, owner);
+    int err = 0;
+    if (*waiting_on != UNINITIALIZED_OWNER_ID) {
+        err = wfg_clear(rm->wfg, thread_id);
+        *waiting_on = UNINITIALIZED_OWNER_ID;
+    }
+    if (err == 0 && owner != UNINITIALIZED_OWNER_ID) {
+        err = wfg_add_dependency(rm->wfg, thread_id, owner);
+        if (err == 0) {
+            *waiting_on = owner;
+        }
+    }
+    return err;
+}
+
+//The caller must hold rm->lock
+//Waits for a resource, releasing rm->lock while blocked.
+//The wait is cut into slices, so that rm_cancel can end it
+static int acquire_wait(ResourceManager* rm, Resource* resource, int thread_id) {
+    int waiting_on = UNINITIALIZED_OWNER_ID;
+    int err;
+
+    for (;;) {
+        if (is_cancelled_locked(rm, thread_id)) {
+            err = ECANCELED;
+            break;
+        }
+
+        //Record who this thread is about to wait for, before blocking
+        //The owner may change while blocked, the next slice corrects the edge
+        err = update_wait_edge(rm, resource, thread_id, &waiting_on);
         if (err != 0) {
-            pthread_mutex_unlock(&rm->lock);
-            return err;
+            break;
         }
+
+        //Never block while holding the manager lock, or one waiting thread would freeze the whole manager
+        //Resources are only destroyed in rm_destroy, so the pointer stays valid
+        pthread_mutex_unlock(&rm->lock);
+        err = lock_timed(resource, RM_WAIT_SLICE_MS);
+        pthread_mutex_lock(&rm->lock);
+
+        if (err == ETIMEDOUT) {
+            continue;
+        }
+
+        //Cancelled while the resource was becoming free: give it straight back
+        if (err == 0 && is_cancelled_locked(rm, thread_id)) {
+            unlock(resource);
+            err = ECANCELED;
+        }
+        break;
     }
 
-    //Never block while holding the manager lock, or one waiting thread would freeze the whole manager
-    //Resources are only destroyed in rm_destroy, so the pointer stays valid
-    pthread_mutex_unlock(&rm->lock);
-
-    int err = lock(resource);
-    if (err != 0) {
-        if (rm->wfg != NULL) {
-            wfg_clear(rm->wfg, thread_id);
-        }
-        return err;
+    if (err == 0) {
+        resource->owner_thread_id = thread_id;
     }
-
-    //We now own the resource and are no longer waiting for anyone
-    pthread_mutex_lock(&rm->lock);
-    resource->owner_thread_id = thread_id;
     pthread_mutex_unlock(&rm->lock);
 
+    //We are no longer waiting for anyone
     if (rm->wfg != NULL) {
-        return wfg_clear(rm->wfg, thread_id);
+        int clear_err = wfg_clear(rm->wfg, thread_id);
+        if (err == 0) {
+            err = clear_err;
+        }
     }
-    return 0;
+    return err;
 }
 
 //Release is the same for every policy: only the owner may release, and the
@@ -484,6 +531,7 @@ ResourceManager* rm_create(size_t initial_capacity, const AllocationPolicy* poli
     rm->capacity = initial_capacity;
     rm->policy = (policy != NULL) ? policy : &rm_blocking_policy;
     rm->wfg = wfg;
+    memset(rm->cancelled, 0, sizeof(rm->cancelled));
 
     return rm;
 }
@@ -607,4 +655,43 @@ int rm_retry_limit(ResourceManager* rm) {
     int limit = rm->policy->retry_limit;
     pthread_mutex_unlock(&rm->lock);
     return limit;
+}
+
+int rm_cancel(ResourceManager* rm, int thread_id) {
+    if (rm == NULL || thread_id < 0 || thread_id >= MAX_THREADS) {
+        return EINVAL;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+    rm->cancelled[thread_id] = true;
+
+    return pthread_mutex_unlock(&rm->lock);
+}
+
+bool rm_is_cancelled(ResourceManager* rm, int thread_id) {
+    if (rm == NULL || pthread_mutex_lock(&rm->lock) != 0) {
+        return false;
+    }
+
+    bool cancelled = is_cancelled_locked(rm, thread_id);
+    pthread_mutex_unlock(&rm->lock);
+    return cancelled;
+}
+
+size_t rm_held_count(ResourceManager* rm, int thread_id) {
+    if (rm == NULL || thread_id < 0 || pthread_mutex_lock(&rm->lock) != 0) {
+        return 0;
+    }
+
+    size_t held = 0;
+    for (size_t i = 0; i < rm->count; i++) {
+        if (rm->resources[i]->owner_thread_id == thread_id) {
+            held++;
+        }
+    }
+    pthread_mutex_unlock(&rm->lock);
+    return held;
 }
