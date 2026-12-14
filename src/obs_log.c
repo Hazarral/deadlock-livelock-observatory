@@ -14,9 +14,14 @@ static FILE* log_file = NULL;
 static bool log_console = false;
 static pthread_mutex_t log_mutex = PTHREAD_MUTEX_INITIALIZER;
 static struct timespec log_start = { 0, 0 };
+static bool is_enabled = false;
 
-bool obs_log_enabled(void) {
-    return log_console || log_file != NULL;
+bool is_obs_log_enabled(void) {
+    return is_enabled;
+}
+
+void obs_log_enable(bool value) {
+    is_enabled = value;
 }
 
 static double elapsed_ms(void) {
@@ -121,6 +126,10 @@ int obs_log_init(const char* path, bool mirror_console) {
 }
 
 void obs_log_close(void) {
+    if (!is_enabled) {
+        return;
+    } 
+
     pthread_mutex_lock(&log_mutex);
 
     if (log_file != NULL) {
@@ -133,6 +142,10 @@ void obs_log_close(void) {
 }
 
 void obs_log_acquire(int thread_id, int resource_id, int result) {
+    if (!is_enabled) {
+        return;
+    } 
+    
     char console[160];
     char fields[160];
 
@@ -152,6 +165,10 @@ void obs_log_acquire(int thread_id, int resource_id, int result) {
 }
 
 void obs_log_release(int thread_id, int resource_id, int result) {
+    if (!is_enabled) {
+        return;
+    } 
+
     char console[160];
     char fields[160];
 
@@ -171,6 +188,10 @@ void obs_log_release(int thread_id, int resource_id, int result) {
 }
 
 void obs_log_wfg_add(int waiter, int owner) {
+    if (!is_enabled) {
+        return;
+    } 
+
     char console[160];
     char fields[160];
 
@@ -183,6 +204,10 @@ void obs_log_wfg_add(int waiter, int owner) {
 }
 
 void obs_log_wfg_remove(int waiter, int owner) {
+    if (!is_enabled) {
+        return;
+    } 
+
     char console[160];
     char fields[160];
 
@@ -195,6 +220,10 @@ void obs_log_wfg_remove(int waiter, int owner) {
 }
 
 void obs_log_wfg_clear(int waiter) {
+    if (!is_enabled) {
+        return;
+    } 
+
     char console[160];
     char fields[160];
 
@@ -207,6 +236,10 @@ void obs_log_wfg_clear(int waiter) {
 }
 
 void obs_log_banker(int thread_id, int resource_id, int safe, int result) {
+    if (!is_enabled) {
+        return;
+    } 
+
     const char* safe_console = safe < 0 ? "unknown" : (safe ? "safe" : "unsafe");
     const char* safe_json = safe < 0 ? "null" : (safe ? "true" : "false");
     char console[192];
@@ -224,6 +257,10 @@ void obs_log_banker(int thread_id, int resource_id, int safe, int result) {
 }
 
 void obs_log_retry(int thread_id, int resource_id, int attempt, int limit, int owner) {
+    if (!is_enabled) {
+        return;
+    } 
+    
     char console[192];
     char fields[192];
 
@@ -239,6 +276,10 @@ void obs_log_retry(int thread_id, int resource_id, int attempt, int limit, int o
 }
 
 void obs_log_retry_giveup(int thread_id, int resource_id, int attempts) {
+    if (!is_enabled) {
+        return;
+    } 
+    
     char console[192];
     char fields[192];
 
@@ -254,6 +295,10 @@ void obs_log_retry_giveup(int thread_id, int resource_id, int attempts) {
 }
 
 void obs_log_worker_retry(int thread_id, int resource_id, int result, int retry, int yield) {
+    if (!is_enabled) {
+        return;
+    } 
+    
     char console[192];
     char fields[192];
 
@@ -269,7 +314,7 @@ void obs_log_worker_retry(int thread_id, int resource_id, int result, int retry,
 }
 
 void obs_log_wfg_adjacency(int waiter, const int* owners, int owner_count) {
-    if (!obs_log_enabled() || owners == NULL || owner_count <= 0) {
+    if (!is_enabled || owners == NULL || owner_count <= 0) {
         return;
     }
 
@@ -295,7 +340,7 @@ void obs_log_wfg_adjacency(int waiter, const int* owners, int owner_count) {
 }
 
 void obs_log_wfg_consistency(bool consistent, const char* detail) {
-    if (!obs_log_enabled()) {
+    if (!is_enabled) {
         return;
     }
 
@@ -328,6 +373,10 @@ void obs_log_wfg_consistency(bool consistent, const char* detail) {
 }
 
 void obs_log_message(const char* component, const char* fmt, ...) {
+    if (!is_enabled) {
+        return;
+    }
+    
     char message[1024];
     va_list args;
 

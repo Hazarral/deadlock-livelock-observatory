@@ -208,7 +208,7 @@ int wfg_check_consistency(WaitForGraph* wfg, char* error, size_t error_size) {
 }
 
 void wfg_log_adjacency(WaitForGraph* wfg) {
-    if (wfg == NULL || !obs_log_enabled()) {
+    if (wfg == NULL || !is_obs_log_enabled()) {
         return;
     }
 

@@ -47,30 +47,32 @@ static char* read_file(FILE* file) {
     return content;
 }
 
-void run_deadlock_livelock_observatory(void) {
+void run_deadlock_livelock_observatory(bool enable_obs_log, bool enable_detector) {
     if (obs_log_init(LOG_PATH, true) != 0) {
         fprintf(stderr, "Could not open %s\n", LOG_PATH);
     }
 
-    obs_log_message(MAIN_COMPONENT, "Welcome to Deadlock-Livelock Observatory :3\n");
+    obs_log_enable(enable_obs_log);
+
+    printf("Welcome to Deadlock-Livelock Observatory :3\n");
 
     //I/O loop with manual file path 
     char filepath[INPUT_SIZE];
     while (true) {
         //1. Filepath handling
         //Immediate prompt
-        obs_log_message(MAIN_COMPONENT, "Enter the .dlo file path (or 'q' to exit): ");
+        printf("Enter the .dlo file path (or 'q' to exit): ");
         fflush(stdout);
 
         if (fgets(filepath, sizeof(filepath), stdin) == NULL) {
-            obs_log_message(MAIN_COMPONENT, "Error: fgets returns NULL\n");
+            fprintf(stderr, "Error: fgets returns NULL\n");
         }
 
         //Remove trailing newline, use automatic find + length indexing here
         filepath[strcspn(filepath, "\r\n")] = '\0';
 
         if (strcmp(filepath, "q") == 0) {
-            obs_log_message(MAIN_COMPONENT, "Goodbye user =w=\n");
+            printf("Goodbye user =w=\n");
             break;
         }
 
@@ -84,13 +86,13 @@ void run_deadlock_livelock_observatory(void) {
         
         //Not too catastrophic, move to next iteration
         if (input == NULL) {
-            obs_log_message(MAIN_COMPONENT, "Error: Cannot open %s\n", filepath);
+            printf("Error: Cannot open %s\n", filepath);
             continue;
         }
 
         char* content = read_file(input);
         if (content == NULL) {
-            obs_log_message(MAIN_COMPONENT, "Error: cannot read file content as string\n");
+            printf("Error: cannot read file content as string\n");
             continue;
         }
 
@@ -103,7 +105,7 @@ void run_deadlock_livelock_observatory(void) {
         ParseStatus status = parser_next_scenario(&parser, &scenario);
 
         if (status == PARSE_FAILED) {
-            obs_log_message(MAIN_COMPONENT, "Error: parse failed\n");
+            fprintf(stderr, "Error: parse failed\n");
             break;
         }
 
@@ -117,12 +119,12 @@ void run_deadlock_livelock_observatory(void) {
         int err = runner_run(scenario, NULL, &result);
 
         if (err != 0) {
-            obs_log_message(MAIN_COMPONENT, "Error: runner failed with error %d\n", err);
+            fprintf(stderr, "Error: runner failed with error %d\n", err);
             break;
         }
 
         const char* outcome = runner_outcome_name(result.outcome);
-        obs_log_message(MAIN_COMPONENT, "Completed result: %s\n", outcome);
+        printf("Completed result: %s\n", outcome);
     }
 
     obs_log_close();
