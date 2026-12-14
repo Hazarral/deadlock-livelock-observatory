@@ -160,6 +160,7 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
     }
 
     worker->has_made_progress = true;
+    worker->acquires = 0;
     return 0;
 }
 
@@ -181,6 +182,7 @@ Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
     worker->generator = generator;
     worker->retry = 0;
     worker->yield = 0;
+    worker->acquires++;
     worker->has_made_progress = false;
     worker->thread = 0;
     worker->started = false;

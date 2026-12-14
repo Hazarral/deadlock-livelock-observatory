@@ -13,6 +13,7 @@ typedef struct Worker {
     int yield;
     pthread_t thread;
     bool has_made_progress;
+    int acquires; // time a thread at resource
     bool started;
     bool running;
     bool finished; //true once the thread has left worker_run, whatever the reason
