@@ -137,9 +137,9 @@ void obs_log_acquire(int thread_id, int resource_id, int result) {
     char fields[160];
 
     if (result == 0) {
-        snprintf(console, sizeof(console), "T%d acquired r%d", thread_id, resource_id);
+        snprintf(console, sizeof(console), "T%d acquired R%d", thread_id, resource_id);
     } else {
-        snprintf(console, sizeof(console), "T%d acquire r%d failed (err=%d)",
+        snprintf(console, sizeof(console), "T%d acquire R%d failed (err=%d)",
                  thread_id, resource_id, result);
     }
 
@@ -156,9 +156,9 @@ void obs_log_release(int thread_id, int resource_id, int result) {
     char fields[160];
 
     if (result == 0) {
-        snprintf(console, sizeof(console), "T%d released r%d", thread_id, resource_id);
+        snprintf(console, sizeof(console), "T%d released R%d", thread_id, resource_id);
     } else {
-        snprintf(console, sizeof(console), "T%d release r%d failed (err=%d)",
+        snprintf(console, sizeof(console), "T%d release R%d failed (err=%d)",
                  thread_id, resource_id, result);
     }
 
@@ -212,7 +212,7 @@ void obs_log_banker(int thread_id, int resource_id, int safe, int result) {
     char console[192];
     char fields[192];
 
-    snprintf(console, sizeof(console), "T%d r%d %s (result=%d)",
+    snprintf(console, sizeof(console), "T%d R%d %s (result=%d)",
              thread_id, resource_id, safe_console, result);
     snprintf(fields, sizeof(fields),
              "\"thread\":%d,\"resource\":%d,\"safe\":%s,\"result\":%d",
@@ -227,7 +227,7 @@ void obs_log_retry(int thread_id, int resource_id, int attempt, int limit, int o
     char console[192];
     char fields[192];
 
-    snprintf(console, sizeof(console), "T%d r%d attempt %d/%d owner=T%d",
+    snprintf(console, sizeof(console), "T%d R%d attempt %d/%d owner=T%d",
              thread_id, resource_id, attempt, limit, owner);
     snprintf(fields, sizeof(fields),
              "\"thread\":%d,\"resource\":%d,\"attempt\":%d,\"limit\":%d,\"owner\":%d",
@@ -242,7 +242,7 @@ void obs_log_retry_giveup(int thread_id, int resource_id, int attempts) {
     char console[192];
     char fields[192];
 
-    snprintf(console, sizeof(console), "T%d r%d gave up after %d attempts",
+    snprintf(console, sizeof(console), "T%d R%d gave up after %d attempts",
              thread_id, resource_id, attempts);
     snprintf(fields, sizeof(fields),
              "\"thread\":%d,\"resource\":%d,\"attempts\":%d",
@@ -257,7 +257,7 @@ void obs_log_worker_retry(int thread_id, int resource_id, int result, int retry,
     char console[192];
     char fields[192];
 
-    snprintf(console, sizeof(console), "T%d r%d failed (err=%d) retry=%d yield=%d",
+    snprintf(console, sizeof(console), "T%d R%d failed (err=%d) retry=%d yield=%d",
              thread_id, resource_id, result, retry, yield);
     snprintf(fields, sizeof(fields),
              "\"thread\":%d,\"resource\":%d,\"result\":%d,\"retry\":%d,\"yield\":%d",

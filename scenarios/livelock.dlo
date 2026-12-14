@@ -14,7 +14,7 @@ scenario "Three-thread circular deadlock" {
     }
 
     execute {
-	    // Currently using 10 for 10 seconds
+	    // Currently using 10 for 10ms
         // T1: R1 -> R2
         T1 acquire R1;
         T1 work 10;
