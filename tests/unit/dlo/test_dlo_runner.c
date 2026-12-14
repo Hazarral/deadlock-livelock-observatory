@@ -13,8 +13,8 @@ static Scenario* make(const char* policy, int resources, int threads) {
     assert(s != NULL);
     if (policy != NULL) assert(scenario_set_policy(s, policy, strlen(policy)) == 0);
 
-    static const char* r_names[] = {"R1", "R2", "R3"};
-    static const char* t_names[] = {"T1", "T2", "T3"};
+    static const char* r_names[] = {"R1", "R2", "R3", "R4"};
+    static const char* t_names[] = {"T1", "T2", "T3", "T4"};
     for (int i = 0; i < resources; i++) assert(scenario_add_resource(s, r_names[i], 2) == 0);
     for (int i = 0; i < threads; i++) assert(scenario_add_thread(s, t_names[i], 2) == 0);
     return s;
@@ -210,7 +210,107 @@ static void test_trace_and_names(void) {
     printf("[PASS] trace_and_names\n");
 }
 
+//thread holds its first resource long enough for the others to take theirs, then asks for more
+static void hold_then_want(Scenario* s, int thread, int held, int wanted) {
+    add(s, INSTRUCTION_ACQUIRE, thread, held, 0);
+    add(s, INSTRUCTION_WORK, thread, -1, 50);
+    add(s, INSTRUCTION_ACQUIRE, thread, wanted, 0);
+    add(s, INSTRUCTION_RELEASE, thread, wanted, 0);
+    add(s, INSTRUCTION_RELEASE, thread, held, 0);
+}
+
+static void test_recovers_three_thread_cycle(void) {
+    Scenario* s = make(NULL, 4, 4);
+    for (int t = 0; t < 3; t++) hold_then_want(s, t, t, (t + 1) % 3);
+    add(s, INSTRUCTION_ACQUIRE, 3, 3, 0);
+    add(s, INSTRUCTION_RELEASE, 3, 3, 0);
+
+    FILE* f = tmpfile();
+    assert(f != NULL);
+    RunnerOptions o = fast();
+    o.recover = true;
+    o.trace = f;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r) == 0);
+    assert(r.outcome == RUNNER_RECOVERED);
+    assert(r.victim_count == 1);
+    assert(r.victims[0] == 2); //all hold one resource, so the last declared goes
+    assert(r.cycle_length >= 3);
+    assert(r.recovery_us >= 0);
+    assert(!r.abandoned);
+
+    char buffer[2048] = {0};
+    rewind(f);
+    size_t n = fread(buffer, 1, sizeof(buffer) - 1, f);
+    buffer[n] = '\0';
+    assert(strstr(buffer, "Cycle detected") != NULL);
+    assert(strstr(buffer, "Recovery: cancelled T3") != NULL);
+    fclose(f);
+
+    assert(strcmp(runner_outcome_name(RUNNER_RECOVERED), "recovered") == 0);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] recovers_three_thread_cycle\n");
+}
+
+static void test_recovery_cancels_thread_holding_least(void) {
+    //T2 is declared last but holds two resources, so T1 is the victim
+    Scenario* s = make(NULL, 3, 2);
+    hold_then_want(s, 0, 0, 1);
+    add(s, INSTRUCTION_ACQUIRE, 1, 2, 0);
+    hold_then_want(s, 1, 1, 0);
+    add(s, INSTRUCTION_RELEASE, 1, 2, 0);
+
+    RunnerOptions o = fast();
+    o.recover = true;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r) == 0);
+    assert(r.outcome == RUNNER_RECOVERED);
+    assert(r.victim_count == 1);
+    assert(r.victims[0] == 0);
+    assert(!r.abandoned);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] recovery_cancels_thread_holding_least\n");
+}
+
+static void test_recovers_two_separate_cycles(void) {
+    Scenario* s = make(NULL, 4, 4);
+    hold_then_want(s, 0, 0, 1);
+    hold_then_want(s, 1, 1, 0);
+    hold_then_want(s, 2, 2, 3);
+    hold_then_want(s, 3, 3, 2);
+
+    RunnerOptions o = fast();
+    o.recover = true;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r) == 0);
+    assert(r.outcome == RUNNER_RECOVERED);
+    assert(r.victim_count == 2);
+    assert(r.victims[0] + r.victims[1] == 4); //T2 (id 1) and T4 (id 3)
+    assert(!r.abandoned);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] recovers_two_separate_cycles\n");
+}
+
+static void test_recovery_on_without_deadlock(void) {
+    Scenario* s = make(NULL, 1, 1);
+    add(s, INSTRUCTION_ACQUIRE, 0, 0, 0);
+    add(s, INSTRUCTION_RELEASE, 0, 0, 0);
+
+    RunnerOptions o = fast();
+    o.recover = true;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r) == 0);
+    assert(r.outcome == RUNNER_COMPLETED);
+    assert(r.victim_count == 0);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] recovery_on_without_deadlock\n");
+}
+
 int main(void) {
+    test_recovers_three_thread_cycle();
+    test_recovery_cancels_thread_holding_least();
+    test_recovers_two_separate_cycles();
+    test_recovery_on_without_deadlock();
     test_completed();
     test_contention_completes();
     test_deadlock();
@@ -220,6 +320,7 @@ int main(void) {
     test_empty_scenario();
     test_rejected_input();
     test_trace_and_names();
+    test_ordered_prevents_deadlock();
     printf("All runner tests passed\n");
     return 0;
 }

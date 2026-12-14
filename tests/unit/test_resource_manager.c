@@ -1,6 +1,8 @@
 #include <assert.h>
 #include <errno.h>
 #include <stdio.h>
+#include <pthread.h>
+#include <time.h>
 
 #include "constants.h"
 #include "resource_manager.h"
@@ -353,7 +355,132 @@ static void test_null_and_invalid_arguments(void) {
     printf("[PASS] null_and_invalid_arguments\n");
 }
 
+typedef struct Waiter {
+    ResourceManager* rm;
+    int thread_id;
+    int result;
+} Waiter;
+
+static void* wait_for_first_resource(void* arg) {
+    Waiter* w = arg;
+    w->result = rm_acquire(w->rm, w->thread_id, 0);
+    return NULL;
+}
+
+static void pause_ms(int ms) {
+    struct timespec ts = { 0, ms * 1000000L };
+    nanosleep(&ts, NULL);
+}
+
+static bool waits_for(WaitForGraph* wfg, int waiter, int owner) {
+    pthread_mutex_lock(&wfg->wfgLock);
+    bool edge = wfg->adj[owner][waiter];
+    pthread_mutex_unlock(&wfg->wfgLock);
+    return edge;
+}
+
+static void test_cancel_before_wait(void) {
+    ResourceManager* rm = rm_create(0, NULL, NULL);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+
+    assert(!rm_is_cancelled(rm, 1));
+    assert(rm_cancel(rm, 1) == 0);
+    assert(rm_is_cancelled(rm, 1));
+
+    assert(rm_acquire(rm, 1, 0) == ECANCELED);
+    assert(rm_held_count(rm, 1) == 0);
+    assert(rm_acquire(rm, 0, 0) == 0); //the resource was left free for others
+    assert(rm_release(rm, 0, 0) == 0);
+    assert(rm_destroy(rm) == 0);
+
+    printf("[PASS] cancel_before_wait\n");
+}
+
+static void test_cancel_wakes_blocked_waiter(void) {
+    WaitForGraph* wfg = wfg_init();
+    ResourceManager* rm = rm_create(0, NULL, wfg);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(rm_acquire(rm, 0, 0) == 0);
+
+    Waiter w = { rm, 1, -1 };
+    pthread_t thread;
+    assert(pthread_create(&thread, NULL, wait_for_first_resource, &w) == 0);
+    pause_ms(50);
+    assert(waits_for(wfg, 1, 0));
+
+    assert(rm_cancel(rm, 1) == 0);
+    assert(pthread_join(thread, NULL) == 0);
+    assert(w.result == ECANCELED);
+    assert(!waits_for(wfg, 1, 0));
+    assert(rm_held_count(rm, 0) == 1); //the owner is untouched
+
+    assert(rm_release(rm, 0, 0) == 0);
+    assert(rm_destroy(rm) == 0);
+    assert(wfg_destroy(wfg) == 0);
+
+    printf("[PASS] cancel_wakes_blocked_waiter\n");
+}
+
+static void test_wait_edge_follows_new_owner(void) {
+    WaitForGraph* wfg = wfg_init();
+    ResourceManager* rm = rm_create(0, NULL, wfg);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(rm_acquire(rm, 0, 0) == 0);
+
+    Waiter w = { rm, 2, -1 };
+    pthread_t thread;
+    assert(pthread_create(&thread, NULL, wait_for_first_resource, &w) == 0);
+    pause_ms(50);
+    assert(waits_for(wfg, 2, 0));
+
+    //hand the resource from thread 0 to thread 1 without ever letting the waiter in
+    pthread_mutex_lock(&rm->lock);
+    rm->resources[0]->owner_thread_id = 1;
+    pthread_mutex_unlock(&rm->lock);
+    pause_ms(50);
+    assert(waits_for(wfg, 2, 1));
+    assert(!waits_for(wfg, 2, 0));
+
+    assert(rm_cancel(rm, 2) == 0);
+    assert(pthread_join(thread, NULL) == 0);
+
+    rm->resources[0]->owner_thread_id = 0;
+    assert(rm_release(rm, 0, 0) == 0);
+    assert(rm_destroy(rm) == 0);
+    assert(wfg_destroy(wfg) == 0);
+
+    printf("[PASS] wait_edge_follows_new_owner\n");
+}
+
+static void test_held_count_and_cancel_arguments(void) {
+    ResourceManager* rm = rm_create(0, NULL, NULL);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(rm_add_resource(rm, 1) == 0);
+
+    assert(rm_held_count(rm, 3) == 0);
+    assert(rm_acquire(rm, 3, 0) == 0);
+    assert(rm_acquire(rm, 3, 1) == 0);
+    assert(rm_held_count(rm, 3) == 2);
+    assert(rm_release(rm, 3, 0) == 0);
+    assert(rm_release(rm, 3, 1) == 0);
+
+    assert(rm_cancel(NULL, 0) == EINVAL);
+    assert(rm_cancel(rm, -1) == EINVAL);
+    assert(rm_cancel(rm, MAX_THREADS) == EINVAL);
+    assert(rm_destroy(rm) == 0);
+
+    printf("[PASS] held_count_and_cancel_arguments\n");
+}
+
 int main(void) {
+    test_cancel_before_wait();
+    test_cancel_wakes_blocked_waiter();
+    test_wait_edge_follows_new_owner();
+    test_held_count_and_cancel_arguments();
     test_create_destroy();
     test_buffer_doubles();
     test_duplicate_and_unknown();

@@ -1,8 +1,11 @@
+//pthread_mutex_timedlock and clock_gettime are POSIX, and CMAKE_C_EXTENSIONS is OFF
+#define _POSIX_C_SOURCE 200809L
 #include "resource.h"
 #include "constants.h"
 
 #include <stdlib.h>
 #include <errno.h>
+#include <time.h>
 
 Resource* create_resource(int id) {
     //Create a resource pointer safely with initial owner_thread_id = UNINITIALIZED_OWNER_ID
@@ -61,4 +64,24 @@ int unlock(Resource* resource) {
     }
 
     return pthread_mutex_unlock(&(resource->mutex));
+}
+
+int lock_timed(Resource* resource, int timeout_ms) {
+    if (resource == NULL || timeout_ms < 0) {
+        return EINVAL;
+    }
+
+    //pthread_mutex_timedlock takes an absolute CLOCK_REALTIME deadline
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_REALTIME, &deadline) != 0) {
+        return errno;
+    }
+    deadline.tv_sec += timeout_ms / 1000;
+    deadline.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L) {
+        deadline.tv_sec++;
+        deadline.tv_nsec -= 1000000000L;
+    }
+
+    return pthread_mutex_timedlock(&resource->mutex, &deadline);
 }

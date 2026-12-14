@@ -1,9 +1,11 @@
 #ifndef RESOURCE_MANAGER_H
 #define RESOURCE_MANAGER_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <pthread.h>
 
+#include "constants.h"
 #include "resource.h"
 #include "wfg.h"
 
@@ -32,7 +34,9 @@ struct ResourceManager {
     size_t capacity;
     const AllocationPolicy* policy;
     WaitForGraph* wfg; //not owned by the manager, may be NULL
-    //Protects resources, count, capacity, policy and the owner of every resource
+    //Set by rm_cancel, never cleared
+    bool cancelled[MAX_THREADS];
+    //Protects resources, count, capacity, policy, cancelled and the owner of every resource
     //It is never held while a thread is blocked waiting for a resource
     pthread_mutex_t lock;
 };
@@ -54,6 +58,9 @@ extern const AllocationPolicy rm_ordered_policy;       //ordered blocking, valid
 
 #define RM_DEFAULT_CAPACITY 4
 
+//A blocked thread looks for a cancel request this often
+#define RM_WAIT_SLICE_MS (10)
+
 //initial_capacity == 0 uses RM_DEFAULT_CAPACITY, policy == NULL uses rm_blocking_policy
 //wfg may be NULL, then no waiting relationships are recorded
 //Returns NULL on failure
@@ -74,6 +81,15 @@ int rm_acquire(ResourceManager* rm, int thread_id, int resource_id);
 int rm_release(ResourceManager* rm, int thread_id, int resource_id);
 
 int rm_set_policy(ResourceManager* rm, const AllocationPolicy* policy);
+
+//Cancels a thread for the lifetime of the manager: a wait it is in, or starts later,
+//returns ECANCELED. It keeps its resources until it releases them itself.
+int rm_cancel(ResourceManager* rm, int thread_id);
+
+bool rm_is_cancelled(ResourceManager* rm, int thread_id);
+
+//Number of resources the thread owns right now
+size_t rm_held_count(ResourceManager* rm, int thread_id);
 
 //EBUSY retry budget of the current policy, 0 when it must not retry
 int rm_retry_limit(ResourceManager* rm);
