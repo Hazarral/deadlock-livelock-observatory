@@ -143,7 +143,7 @@ ctest --test-dir build --verbose
 ```
 
 # Scenarios
-The repository has some premade scenarios, written in DLO.
+The repository has some premade scenarios, written in DLO. Note that since the `dlo_runner.c` allocates memory with 0-based index, the logged threads and resources will have their ID one lower than what is declared in the scenario files. This only holds if the scenario files declare the threads and resources from 1, 2, 3, ... and in ascending order. This is just a quirk to know. 
 
 | Scenario | Demonstrated behavior |
 |---|---|
