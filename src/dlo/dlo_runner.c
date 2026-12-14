@@ -473,6 +473,10 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
             outcome = RUNNER_STARVATION;
             break;
         }
+        if (now_ms() - start > options->timeout_ms) {
+            outcome = RUNNER_TIMEOUT;
+            break;
+        }
     }
 
     result->outcome = outcome;
