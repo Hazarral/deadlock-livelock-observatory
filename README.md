@@ -5,6 +5,7 @@ An OS project about Adversarial Deadlock and Livelock Observatory, making a mult
 The project uses CMake which is configured to track all files in `include/` and `src/`, to build:
 
 ```bash
+cmake -S . -B build
 cmake --build build
 ```
 
@@ -16,11 +17,14 @@ And then to run:
 
 We have 2 flags we can add:
 - `-l`: enable logging 
-- `-d`: enable detector (without this, deadlock and livelock are considered timeout)
+- `-d`: enable concurrency anomaly detection. Without detection, execution continues until completion, worker failure, or timeout.
 
 We can also use `-ld` to enable both at once.
 
 Example output:
+<details>
+<summary>Example livelock execution</summary>
+  
 ```
 hazarral@hazarral-VMware-Virtual-Platform:~/deadlock-livelock-observatory$ ./build/deadlock_livelock_observatory -ld
 Welcome to Deadlock-Livelock Observatory :3
@@ -113,7 +117,7 @@ Completed result: livelock
 Enter the .dlo file path (or 'q' to exit): 
 
 ```
-
+</details>
 # Tests
 To add new tests, follow these steps:
 - Add your test file in `tests/`
@@ -137,3 +141,13 @@ For a more verbose output which displays the custom printf messages in the main 
 ```bash
 ctest --test-dir build --verbose
 ```
+
+# Scenarios
+The repository has some premade scenarios, written in DLO.
+
+| Scenario | Demonstrated behavior |
+|---|---|
+| `deadlock.dlo` | Circular resource dependency |
+| `livelock.dlo` | Repeated acquisition attempts without progress |
+| `starvation.dlo` | Unfair resource allocation |
+| `contention.dlo` | Resource contention and convoy effect |
