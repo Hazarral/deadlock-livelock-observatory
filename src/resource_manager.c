@@ -606,7 +606,11 @@ int rm_acquire(ResourceManager* rm, int thread_id, int resource_id) {
     pthread_mutex_unlock(&rm->lock);
 
     int result = policy->request(rm, thread_id, resource_id);
-    obs_log_acquire(thread_id, resource_id, result);
+
+    if (result != EBUSY) {
+        obs_log_acquire(thread_id, resource_id, result);
+    }
+    
     return result;
 }
 

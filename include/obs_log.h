@@ -11,8 +11,11 @@ int obs_log_init(const char* path, bool mirror_console);
 //Flushes and closes the file sink. Safe to call when not initialized.
 void obs_log_close(void);
 
-//True while at least one sink is enabled
-bool obs_log_enabled(void);
+//Getter of is_enabled flag
+bool is_obs_log_enabled(void);
+
+//Set the is_enabled static flag
+void obs_log_enable(bool value);
 
 //Resource manager events
 void obs_log_acquire(int thread_id, int resource_id, int result);

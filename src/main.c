@@ -1,14 +1,26 @@
-#include <stdio.h>
+#define _POSIX_C_SOURCE 200809L
 
-#include "obs_log.h"
+#include <unistd.h>
+#include "loader.h"
 
-int main(void) {
-    if (obs_log_init("observatory.jsonl", true) != 0) {
-        fprintf(stderr, "Could not open observatory.jsonl\n");
+int main(int argc, char* argv[]) {
+    bool logging_enabled = false;
+    bool detector_enabled = false;
+
+    int opt;
+    while ((opt = getopt(argc, argv, "ld")) != -1) {
+        switch (opt) {
+            case 'l':
+                logging_enabled = true;
+                break;
+            case 'd':
+                detector_enabled = true;
+                break;
+            default:
+                return 1;
+        }
     }
 
-    printf("Welcome to Deadlock-Livelock Observatory :3\n");
-
-    obs_log_close();
+    run_deadlock_livelock_observatory(logging_enabled, detector_enabled);
     return 0;
 }
