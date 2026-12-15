@@ -394,6 +394,7 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
     }
 
     const long start = now_ms();
+    const long start_us = now_us();
     int started_err = 0;
 
     for (int i = 0; i < engine.worker_count && started_err == 0; i++) {
@@ -517,6 +518,18 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
 
     result->outcome = outcome;
     result->elapsed_ms = now_ms() - start;
+
+    //Exact workload time: when the last thread ended (only when every thread ended)
+    result->work_us = -1;
+    if (all_settled(&engine)) {
+        long last_end = 0;
+        bool all_have_time = true;
+        for (int i = 0; i < engine.worker_count; i++) {
+            if (engine.workers[i]->finished_at_us == 0) all_have_time = false;
+            else if (engine.workers[i]->finished_at_us > last_end) last_end = engine.workers[i]->finished_at_us;
+        }
+        if (all_have_time && last_end > 0) result->work_us = last_end - start_us;
+    }
 
     if (trace != NULL) {
         if (outcome == RUNNER_DEADLOCK && !options->recover) {
