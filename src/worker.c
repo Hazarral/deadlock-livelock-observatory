@@ -51,6 +51,12 @@ static void worker_release_all(ResourceManager* rm, int thread_id, int* held, in
 #define WORKER_RETRY_SLEEP_INTERVAL (100)
 #define WORKER_RETRY_SLEEP_NS (1 * 1000 * 1000L) //1 ms
 
+static long worker_now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long)ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
 static int worker_acquire(Worker* worker, int resource_id) {
     ResourceManager* rm = worker->generator->rm;
     int retry_limit = rm_retry_limit(rm);
@@ -121,7 +127,9 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
 
         switch (op->type) {
             case OP_ACQUIRE:
+                worker->wait_since_ms = worker_now_ms(); //start the stopwatch
                 res = worker_acquire(worker, op->resource_id);
+                worker->wait_since_ms = 0;               //not waiting anymore
                 if (res != 0) {
                     //A hard retry timeout, stop request or cancellation ends the task
                     if (res == ETIMEDOUT || res == EINTR || res == ECANCELED) {
@@ -166,7 +174,6 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
     }
 
     worker->has_made_progress = true;
-    worker->acquires = 0;
     return 0;
 }
 
@@ -189,6 +196,7 @@ Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
     worker->retry = 0;
     worker->yield = 0;
     worker->acquires = 0;
+    worker->wait_since_ms = 0;
     worker->has_made_progress = false;
     worker->thread = 0;
     worker->started = false;

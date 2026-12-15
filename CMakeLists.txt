@@ -273,3 +273,7 @@ if(BUILD_TESTING)
     )
 
 endif()
+
+#Experiment: detection latency (run a scenario many times, measure how fast problems are noticed)
+add_executable(latency_experiment tools/latency_experiment.c)
+target_link_libraries(latency_experiment PRIVATE project_core)

@@ -14,6 +14,7 @@ typedef struct Worker {
     pthread_t thread;
     bool has_made_progress;
     int acquires; // time a thread at resource
+    long wait_since_ms; //clock time when this thread started waiting for a resource, 0 = not waiting
     bool started;
     bool running;
     bool finished; //true once the thread has left worker_run, whatever the reason
