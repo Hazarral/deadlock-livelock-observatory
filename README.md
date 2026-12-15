@@ -118,6 +118,7 @@ Enter the .dlo file path (or 'q' to exit):
 
 ```
 </details>
+
 # Tests
 To add new tests, follow these steps:
 - Add your test file in `tests/`
