@@ -268,6 +268,21 @@ static bool engine_shutdown(Engine* e) {
     return true;
 }
 
+//When did the problem start? The LAST of the involved threads to start waiting
+//is the moment the trap closed (the last link of a deadlock circle, the last thread to get stuck)
+static long problem_start_ms(const Engine* e, const int* thread_ids, int count) {
+    long latest = 0;
+    for (int k = 0; k < count; k++) {
+        for (int i = 0; i < e->worker_count; i++) {
+            const Worker* w = e->workers[i];
+            if (w->thread_id == thread_ids[k] && w->wait_since_ms > latest) {
+                latest = w->wait_since_ms;
+            }
+        }
+    }
+    return latest;
+}
+
 static void trace_cycle(FILE* out, const Scenario* scenario, const RunnerResult* result) {
     fprintf(out, "[TRACE] Cycle detected in wait-for graph:");
     for (int i = 0; i < result->cycle_length; i++) {
@@ -351,6 +366,7 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
     }
 
     memset(result, 0, sizeof(*result));
+    result->detection_latency_ms = -1;
 
     const AllocationPolicy* policy = find_policy(scenario->policy);
     if (policy == NULL) {
@@ -422,6 +438,9 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
                     if (cycle_length > MAX_THREADS) cycle_length = MAX_THREADS;
                     memcpy(result->cycle, cycle, (size_t)cycle_length * sizeof(int));
                     result->cycle_length = cycle_length;
+                    if (result->detection_latency_ms < 0) { //with recovery, only the first deadlock is timed
+                        result->detection_latency_ms = now_ms() - problem_start_ms(&engine, cycle, cycle_length);
+                    }
                     if (options->recover) {
                         if (trace != NULL) {
                             trace_cycle(trace, scenario, result);
@@ -453,11 +472,14 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
             // QUESTION 2: Which threads are stuck, and for how long?
             bool livelocked = false;
             int starved_id = -1;   // -1 means "nobody starved (yet)"
+            int stuck_ids[MAX_THREADS];
+            int stuck_count = 0;
             for (int i = 0; i < engine.worker_count; i++) {
                 Worker* w = engine.workers[i];
                 // "stuck" = still running, failed 1000+ times, never finished
                 bool stuck = !worker_settled(w) && detector_detect_livelock(w, options->livelock_retries);
                 stuck_polls[i] = stuck ? stuck_polls[i] + 1 : 0;
+                if (stuck) stuck_ids[stuck_count++] = w->thread_id;
 
                 // LIVELOCK rule: this thread is stuck AND the whole system is frozen
                 if (stuck && idle_polls >= RUNNER_LIVELOCK_IDLE_POLLS) {
@@ -472,6 +494,7 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
             // Give the answer and stop watching
             if (livelocked) {
                 obs_log_message("DETECTOR", "Livelock confirmed after %d idle polls", idle_polls);
+                result->detection_latency_ms = now_ms() - problem_start_ms(&engine, stuck_ids, stuck_count);
 
                 outcome = RUNNER_LIVELOCK;
                 break;
@@ -480,6 +503,7 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
                 obs_log_message("DETECTOR", "Starvation detected for T%d", starved_id);
 
                 result->starved_thread = starved_id;
+                result->detection_latency_ms = now_ms() - problem_start_ms(&engine, &starved_id, 1);
                 outcome = RUNNER_STARVATION;
                 break;
             }

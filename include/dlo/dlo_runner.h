@@ -37,6 +37,7 @@ typedef struct RunnerResult {
     int cycle[MAX_THREADS]; //thread ids of the cycle, only meaningful for RUNNER_DEADLOCK
     int cycle_length;
     int starved_thread; // starved thread id 
+    long detection_latency_ms; //time from the problem starting to it being reported, -1 = no problem found
     int victims[MAX_THREADS]; //cancelled threads, in the order they were cancelled
     int victim_count;
     long recovery_us;     //total time from each cancel until its victim had let go and ended
