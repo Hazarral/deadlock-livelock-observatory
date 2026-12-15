@@ -1,27 +1,99 @@
 # deadlock-livelock-observatory
 An OS project about Adversarial Deadlock and Livelock Observatory, making a multithreaded resource manager with a workload generator with reproducible race conditions.
 
-## Build and run
-The project uses CMake which is configured to track all files in `include/` and `src/`, to build:
+## Prerequisites
+- Linux environment with POSIX thread (pthread) support.
+  - Ubuntu 24.04 LTS is recommended.
+- C compiler with C23 support:
+  - GCC 13 or newer, or
+  - Clang 19 or newer.
+- CMake 3.21 or newer.
+- Make or Ninja.
+- Git (for cloning the repository).
+
+## Getting Started
+
+The following instructions assume a fresh Ubuntu 24.04 LTS
+installation with internet access and sudo privileges.
+
+### 1. Install dependencies
+
+```bash
+sudo apt update
+sudo apt install -y build-essential cmake git
+```
+
+### 2. Verify the toolchain
+
+```bash
+gcc --version
+cmake --version
+```
+
+Ensure that GCC is version 13 or newer and that CMake
+satisfies the minimum version specified in the prerequisites.
+
+### 3. Clone the repository
+
+```bash
+git clone https://github.com/Hazarral/deadlock-livelock-observatory.git
+cd deadlock-livelock-observatory
+```
+
+### 4. Configure and build
+
+From the repository root, execute:
 
 ```bash
 cmake -S . -B build
-cmake --build build
+cmake --build build --parallel
 ```
 
-And then to run:
+All compiled binaries will be generated in the `build/` directory.
+
+### 5. Run tests (optional)
 
 ```bash
-./build/deadlock_livelock_observatory
+ctest --test-dir build --output-on-failure
 ```
 
-We have 2 flags we can add:
-- `-l`: enable logging 
-- `-d`: enable concurrency anomaly detection. Without detection, execution continues until completion, worker failure, or timeout.
+### 6. Run the observatory
 
-We can also use `-ld` to enable both at once.
+```bash
+./build/deadlock_livelock_observatory -ld
+```
 
-Example output:
+Details of the flags can be found in the **Usage** section below.
+
+When prompted for a scenario file, enter a file path, for example:
+
+```text
+scenarios/livelock.dlo
+```
+
+Predefined scenarios are available in the `scenarios/` directory.
+
+## Usage
+
+The observatory supports the following command-line flags:
+
+| Flag | Description |
+|---|---|
+| `-l` | Enable logging |
+| `-d` | Enable concurrency anomaly detection |
+| `-ld` | Enable both |
+
+Without detection enabled, execution continues until completion,
+worker failure, or timeout.
+
+When prompted, enter the path to a `.dlo` scenario file.
+Both absolute and relative paths are supported.
+
+Users can write and execute their own `.dlo` scenarios
+without modifying or recompiling the observatory.
+
+Enter `q` to exit the observatory.
+
 <details>
 <summary>Example livelock execution</summary>
   
@@ -119,31 +191,7 @@ Enter the .dlo file path (or 'q' to exit):
 ```
 </details>
 
-# Tests
-To add new tests, follow these steps:
-- Add your test file in `tests/`
-- Write the test using assert for simplicity (until we need more complicated methods)
-- Add this executable under its own name in CMake testing section
-- Link it to the `project_core` library
-- Enable warnings for it via the custom `enable_warnings()` function
-- Add test
-
-To build the test, use the same method:
-```bash
-cmake --build build
-```
-
-And to run them with actual stderr output, use ctest:
-```bash
-ctest --test-dir build --output-on-failure
-```
-
-For a more verbose output which displays the custom printf messages in the main function of the test files, use:
-```bash
-ctest --test-dir build --verbose
-```
-
-# Scenarios
+## Scenarios
 The repository has some premade scenarios, written in DLO. Note that since the `dlo_runner.c` allocates memory with 0-based index, the logged threads and resources will have their ID one lower than what is declared in the scenario files. This only holds if the scenario files declare the threads and resources from 1, 2, 3, ... and in ascending order. This is just a quirk to know. 
 
 | Scenario | Demonstrated behavior |
@@ -152,3 +200,23 @@ The repository has some premade scenarios, written in DLO. Note that since the `
 | `livelock.dlo` | Repeated acquisition attempts without progress |
 | `starvation.dlo` | Unfair resource allocation |
 | `contention.dlo` | Resource contention and convoy effect |
+
+## Testing and Development
+
+### Adding tests
+
+1. Add a test source file in `tests/`.
+2. Write the test using `assert`.
+3. Register the executable in the CMake testing section.
+4. Link it to the `project_core` library.
+5. Enable warnings using the custom `enable_warnings()` function.
+6. Register the test using `add_test()`.
+
+Rebuild the project after adding or modifying tests.
+
+For verbose test output, including messages printed by test
+executables, use:
+
+```bash
+ctest --test-dir build --verbose
+```
