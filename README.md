@@ -46,7 +46,7 @@ From the repository root, execute:
 
 ```bash
 cmake -S . -B build
-cmake --build build --parallel
+cmake --build build
 ```
 
 All compiled binaries will be generated in the `build/` directory.
