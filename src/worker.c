@@ -12,6 +12,10 @@ static void* worker_routine(void* arg) {
     //the exit code is carried through worker state, the pthread result is not used
     Worker* worker = (Worker*)arg;
     worker_run(worker);
+    //exact end time, so a benchmark is not rounded up to the runner's polling interval
+    struct timespec end;
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    worker->finished_at_us = (long)end.tv_sec * 1000000L + end.tv_nsec / 1000L;
     worker->finished = true;
     return NULL;
 }
@@ -45,11 +49,17 @@ static void worker_release_all(ResourceManager* rm, int thread_id, int* held, in
 }
 
 //The retry loop lives here, not in the policy: the policy supplies the budget,
-//and only EBUSY is retried. A blocking policy has budget 0, the bounded retry
-//policy uses RM_BOUNDED_RETRY_LIMIT.
+//and only retryable denials (EBUSY / EAGAIN) are retried. A blocking or
+//nonblocking policy has budget 0, the bounded retry and avoidance policies use
+//RM_BOUNDED_RETRY_LIMIT.
 #define WORKER_RETRY_LOG_INTERVAL 100
 #define WORKER_RETRY_SLEEP_INTERVAL (100)
 #define WORKER_RETRY_SLEEP_NS (1 * 1000 * 1000L) //1 ms
+
+//Not granted right now, but the state may change and the request can be retried.
+static bool worker_retryable_denial(int res) {
+    return res == EBUSY || res == EAGAIN;
+}
 
 static long worker_now_ms(void) {
     struct timespec ts;
@@ -70,7 +80,7 @@ static int worker_acquire(Worker* worker, int resource_id) {
     worker->yield++;
     obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
 
-    if (res != EBUSY || retry_limit <= 0) {
+    if (!worker_retryable_denial(res) || retry_limit <= 0) {
         return res;
     }
 
@@ -94,11 +104,11 @@ static int worker_acquire(Worker* worker, int resource_id) {
         worker->yield++;
 
         //Log after some interval to reduce logging frequency (too much will flood the terminal)
-        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || res != EBUSY) {
+        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || !worker_retryable_denial(res)) {
             obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
         }
 
-        if (res != EBUSY) {
+        if (!worker_retryable_denial(res)) {
             return res;
         }
     }
@@ -131,13 +141,11 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
                 res = worker_acquire(worker, op->resource_id);
                 worker->wait_since_ms = 0;               //not waiting anymore
                 if (res != 0) {
-                    //A hard retry timeout, stop request or cancellation ends the task
-                    if (res == ETIMEDOUT || res == EINTR || res == ECANCELED) {
-                        worker_release_all(rm, worker->thread_id, held, &held_count);
-                        return res;
-                    }
-                    //Other policy failures keep the old skip-and-continue behaviour
-                    continue;
+                    //Any failed acquire ends the task: the ops after it (work, release)
+                    //assume a resource this worker does not own, so running them would only fail with EPERM on release.
+                    //Give back what is held and stop.
+                    worker_release_all(rm, worker->thread_id, held, &held_count);
+                    return res;
                 }
                 worker_remember_held(held, &held_count, op->resource_id);
                 worker->acquires++;
@@ -197,6 +205,7 @@ Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
     worker->yield = 0;
     worker->acquires = 0;
     worker->wait_since_ms = 0;
+    worker->finished_at_us = 0;
     worker->has_made_progress = false;
     worker->thread = 0;
     worker->started = false;

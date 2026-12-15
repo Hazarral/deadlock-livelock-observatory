@@ -479,7 +479,7 @@ const AllocationPolicy rm_prevention_policy = {
 const AllocationPolicy rm_avoidance_policy = {
     avoidance_request,
     common_release,
-    0
+    RM_BOUNDED_RETRY_LIMIT
 };
 
 const AllocationPolicy rm_nonblocking_policy = {

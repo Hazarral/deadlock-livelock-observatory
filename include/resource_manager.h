@@ -21,7 +21,7 @@ typedef struct AllocationPolicy AllocationPolicy;
 struct AllocationPolicy {
     int (*request)(ResourceManager* rm, int thread_id, int resource_id);
     int (*release)(ResourceManager* rm, int thread_id, int resource_id);
-    //How many times the worker should retry EBUSY before giving up.
+    //How many times the worker should retry a retryable denial (EBUSY or EAGAIN) before giving up.
     //0 means the policy is blocking or single-shot non-blocking.
     int retry_limit;
 };
@@ -91,7 +91,7 @@ bool rm_is_cancelled(ResourceManager* rm, int thread_id);
 //Number of resources the thread owns right now
 size_t rm_held_count(ResourceManager* rm, int thread_id);
 
-//EBUSY retry budget of the current policy, 0 when it must not retry
+//Retry budget for EBUSY/EAGAIN of the current policy, 0 when it must not retry
 int rm_retry_limit(ResourceManager* rm);
 
 #endif // RESOURCE_MANAGER_H

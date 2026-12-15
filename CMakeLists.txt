@@ -277,3 +277,7 @@ endif()
 #Experiment: detection latency (run a scenario many times, measure how fast problems are noticed)
 add_executable(latency_experiment tools/latency_experiment.c)
 target_link_libraries(latency_experiment PRIVATE project_core)
+
+#Experiment: instrumentation overhead (same workload with detector/logging off and on)
+add_executable(overhead_experiment tools/overhead_experiment.c)
+target_link_libraries(overhead_experiment PRIVATE project_core)
