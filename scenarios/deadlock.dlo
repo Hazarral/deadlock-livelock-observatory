@@ -14,7 +14,7 @@ scenario "Three-thread circular deadlock" {
     }
 
     execute {
-	    // Currently using 10 for 10 seconds
+	    // Currently using 10 for 10ms
         // T1: R1 -> R2
         T1 acquire R1;
         T1 work 10;
@@ -53,6 +53,6 @@ scenario "Three-thread circular deadlock" {
 // Deadlock cycle: T1 -> T2 -> T3 -> T1
 // Unaffected thread: T4
 // Completed threads: 1/4
-// Estimated deadlock onset: 10s
+// Estimated deadlock onset: 10ms
 // Assumption: All threads execute concurrently
 // Terminal output expected: the WFG with thread id, held resources, wait for which thread, and status. Should display DEADLOCK for affected threads.
