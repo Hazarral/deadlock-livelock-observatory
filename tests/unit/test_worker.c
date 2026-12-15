@@ -547,6 +547,66 @@ void test_worker_bounded_retry_timeout(void) {
     printf("[PASS] worker_bounded_retry_timeout\n");
 }
 
+//Grants resource 0 and refuses everything else with EBUSY, like a nonblocking
+//policy that finds the second resource taken. retry_limit 0 means no retry.
+static int grant_first_only_request(ResourceManager* rm, int thread_id, int resource_id) {
+    (void)rm;
+    (void)thread_id;
+    return resource_id == 0 ? 0 : EBUSY;
+}
+
+static int released_ids[MAX_TASK_OPS];
+static int released_count = 0;
+
+static int recording_release(ResourceManager* rm, int thread_id, int resource_id) {
+    (void)rm;
+    (void)thread_id;
+    if (released_count < MAX_TASK_OPS) {
+        released_ids[released_count++] = resource_id;
+    }
+    return 0;
+}
+
+void test_worker_failed_acquire_ends_task(void) {
+    WaitForGraph* wfg = make_wfg();
+    released_count = 0;
+
+    const AllocationPolicy policy = { grant_first_only_request, recording_release, 0 };
+    ResourceManager* rm = rm_create(0, &policy, wfg);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(rm_add_resource(rm, 1) == 0);
+
+    //acquire R0, acquire R1 (refused), release R1, release R0
+    WorkloadGenerator* wg = make_wg(rm);
+    wg->task_count = 1;
+    wg->tasks[0].thread_id = 0;
+    wg->tasks[0].consumed = false;
+    wg->tasks[0].op_count = 4;
+    wg->tasks[0].ops[0] = (TaskOp){ OP_ACQUIRE, 0, 0 };
+    wg->tasks[0].ops[1] = (TaskOp){ OP_ACQUIRE, 1, 0 };
+    wg->tasks[0].ops[2] = (TaskOp){ OP_RELEASE, 1, 0 };
+    wg->tasks[0].ops[3] = (TaskOp){ OP_RELEASE, 0, 0 };
+
+    Worker* worker = worker_init(0, wg);
+    assert(worker != NULL);
+
+    worker->running = true;
+    //the refused acquire ends the task with its own error, nothing after it runs
+    assert(worker_run(worker) == EBUSY);
+    assert(worker->has_made_progress == false);
+
+    //only the resource really held is given back, never the refused one
+    assert(released_count == 1);
+    assert(released_ids[0] == 0);
+
+    assert(worker_destroy(worker) == 0);
+    assert(wg_destroy(wg) == 0);
+    assert(rm_destroy(rm) == 0);
+    assert(wfg_destroy(wfg) == 0);
+    printf("[PASS] worker_failed_acquire_ends_task\n");
+}
+
 int main(void) {
     test_generator_null_input();
     test_generator_init_destroy();
@@ -567,6 +627,7 @@ int main(void) {
     test_worker_thread_lifecycle();
     test_worker_bounded_retry();
     test_worker_bounded_retry_timeout();
+    test_worker_failed_acquire_ends_task();
 
     printf("=========================\n");
     printf("All tests passed successfully!\n");

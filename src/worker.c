@@ -131,13 +131,11 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
                 res = worker_acquire(worker, op->resource_id);
                 worker->wait_since_ms = 0;               //not waiting anymore
                 if (res != 0) {
-                    //A hard retry timeout, stop request or cancellation ends the task
-                    if (res == ETIMEDOUT || res == EINTR || res == ECANCELED) {
-                        worker_release_all(rm, worker->thread_id, held, &held_count);
-                        return res;
-                    }
-                    //Other policy failures keep the old skip-and-continue behaviour
-                    continue;
+                    //Any failed acquire ends the task: the ops after it (work, release)
+                    //assume a resource this worker does not own, so running them would only fail with EPERM on release.
+                    //Give back what is held and stop.
+                    worker_release_all(rm, worker->thread_id, held, &held_count);
+                    return res;
                 }
                 worker_remember_held(held, &held_count, op->resource_id);
                 worker->acquires++;
