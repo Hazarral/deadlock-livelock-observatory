@@ -45,11 +45,17 @@ static void worker_release_all(ResourceManager* rm, int thread_id, int* held, in
 }
 
 //The retry loop lives here, not in the policy: the policy supplies the budget,
-//and only EBUSY is retried. A blocking policy has budget 0, the bounded retry
-//policy uses RM_BOUNDED_RETRY_LIMIT.
+//and only retryable denials (EBUSY / EAGAIN) are retried. A blocking or
+//nonblocking policy has budget 0, the bounded retry and avoidance policies use
+//RM_BOUNDED_RETRY_LIMIT.
 #define WORKER_RETRY_LOG_INTERVAL 100
 #define WORKER_RETRY_SLEEP_INTERVAL (100)
 #define WORKER_RETRY_SLEEP_NS (1 * 1000 * 1000L) //1 ms
+
+//Not granted right now, but the state may change and the request can be retried.
+static bool worker_retryable_denial(int res) {
+    return res == EBUSY || res == EAGAIN;
+}
 
 static long worker_now_ms(void) {
     struct timespec ts;
@@ -70,7 +76,7 @@ static int worker_acquire(Worker* worker, int resource_id) {
     worker->yield++;
     obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
 
-    if (res != EBUSY || res != EAGAIN || retry_limit <= 0) {
+    if (!worker_retryable_denial(res) || retry_limit <= 0) {
         return res;
     }
 
@@ -94,11 +100,11 @@ static int worker_acquire(Worker* worker, int resource_id) {
         worker->yield++;
 
         //Log after some interval to reduce logging frequency (too much will flood the terminal)
-        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || res != EBUSY || res != EAGAIN) {
+        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || !worker_retryable_denial(res)) {
             obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
         }
 
-        if (res != EBUSY) {
+        if (!worker_retryable_denial(res)) {
             return res;
         }
     }

@@ -607,6 +607,95 @@ void test_worker_failed_acquire_ends_task(void) {
     printf("[PASS] worker_failed_acquire_ends_task\n");
 }
 
+static int flaky_eagain_attempts_left = 0;
+
+static int flaky_eagain_request(ResourceManager* rm, int thread_id, int resource_id) {
+    (void)rm;
+    (void)thread_id;
+    (void)resource_id;
+
+    if (flaky_eagain_attempts_left > 0) {
+        flaky_eagain_attempts_left--;
+        return EAGAIN;
+    }
+    return 0;
+}
+
+void test_worker_eagain_retried(void) {
+    WaitForGraph* wfg = make_wfg();
+    flaky_eagain_attempts_left = 5;
+
+    const AllocationPolicy policy = { flaky_eagain_request, noop_release, 5 };
+    ResourceManager* rm = rm_create(0, &policy, wfg);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, WG_SHARED_RESOURCE) == 0);
+    WorkloadGenerator* wg = make_single_task_wg(rm);
+    Worker* worker = worker_init(0, wg);
+    assert(worker != NULL);
+
+    worker->running = true;
+    assert(worker_run(worker) == 0);
+
+    assert(worker->has_made_progress == true);
+    assert(worker->retry == 5);
+    assert(worker->yield == 0);
+
+    assert(worker_destroy(worker) == 0);
+    assert(wg_destroy(wg) == 0);
+    assert(rm_destroy(rm) == 0);
+    assert(wfg_destroy(wfg) == 0);
+    printf("[PASS] worker_eagain_retried\n");
+}
+
+//Grants resource 0 and refuses everything else with EAGAIN, like Banker
+//refusing an unsafe request while another thread holds a resource.
+static int grant_first_only_eagain_request(ResourceManager* rm, int thread_id, int resource_id) {
+    (void)rm;
+    (void)thread_id;
+    return resource_id == 0 ? 0 : EAGAIN;
+}
+
+void test_worker_eagain_timeout(void) {
+    WaitForGraph* wfg = make_wfg();
+    released_count = 0;
+
+    const AllocationPolicy policy = { grant_first_only_eagain_request, recording_release, 3 };
+    ResourceManager* rm = rm_create(0, &policy, wfg);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(rm_add_resource(rm, 1) == 0);
+
+    //acquire R0, acquire R1 (retried then exhausted), release R1, release R0
+    WorkloadGenerator* wg = make_wg(rm);
+    wg->task_count = 1;
+    wg->tasks[0].thread_id = 0;
+    wg->tasks[0].consumed = false;
+    wg->tasks[0].op_count = 4;
+    wg->tasks[0].ops[0] = (TaskOp){ OP_ACQUIRE, 0, 0 };
+    wg->tasks[0].ops[1] = (TaskOp){ OP_ACQUIRE, 1, 0 };
+    wg->tasks[0].ops[2] = (TaskOp){ OP_RELEASE, 1, 0 };
+    wg->tasks[0].ops[3] = (TaskOp){ OP_RELEASE, 0, 0 };
+
+    Worker* worker = worker_init(0, wg);
+    assert(worker != NULL);
+
+    worker->running = true;
+    assert(worker_run(worker) == ETIMEDOUT);
+    assert(worker->has_made_progress == false);
+    assert(worker->retry == 4);
+    assert(worker->yield == 4);
+
+    //only the resource really held is given back, never the refused one
+    assert(released_count == 1);
+    assert(released_ids[0] == 0);
+
+    assert(worker_destroy(worker) == 0);
+    assert(wg_destroy(wg) == 0);
+    assert(rm_destroy(rm) == 0);
+    assert(wfg_destroy(wfg) == 0);
+    printf("[PASS] worker_eagain_timeout\n");
+}
+
 int main(void) {
     test_generator_null_input();
     test_generator_init_destroy();
@@ -628,6 +717,8 @@ int main(void) {
     test_worker_bounded_retry();
     test_worker_bounded_retry_timeout();
     test_worker_failed_acquire_ends_task();
+    test_worker_eagain_retried();
+    test_worker_eagain_timeout();
 
     printf("=========================\n");
     printf("All tests passed successfully!\n");
