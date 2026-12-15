@@ -1,4 +1,4 @@
-scenario "Heavy contention and convoy effect" {
+scenario "Convoy Behavior in Blocking Policy" {
     resource {
         R1;
         R2;
@@ -44,3 +44,15 @@ scenario "Heavy contention and convoy effect" {
 
     policy "blocking";
 }
+
+// Workload type: Convoy Behavior
+// Policy: Blocking
+// Expected result: Typical convoy behavior, fast workers wait for the slow worker to finish
+
+// Classification: CONVOY (has to be determined by the observables)
+// Slow thread: T1
+// Held resource: R1
+// Underutilized: R2
+// Affected threads: T2, T3, T4
+// Assumption: All threads execute concurrently
+// Terminal output expected: a clear delay in the terminal output as the threads wait for T1 to finishes working.

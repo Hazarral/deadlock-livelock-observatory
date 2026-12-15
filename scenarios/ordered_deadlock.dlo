@@ -1,4 +1,4 @@
-scenario "Three-thread circular deadlock" {
+scenario "Deadlock prevention with Ordered Policy" {
     resource {
         R1;
         R2;
@@ -14,7 +14,6 @@ scenario "Three-thread circular deadlock" {
     }
 
     execute {
-	    // Currently using 10 for 10ms
         // T1: R1 -> R2
         T1 acquire R1;
         T1 work 10;
@@ -45,14 +44,16 @@ scenario "Three-thread circular deadlock" {
         T4 release R4;
     }
 
-    policy "blocking";
+    policy "ordered";
 }
 
-// Expected result:
-// Classification: DEADLOCK
-// Deadlock cycle: T1 -> T2 -> T3 -> T1
+// Workload type: Circular dependency
+// Policy: Ordered
+// Expected result: Normal, deadlock is prevented by lack of circular wait
+
+// Classification: NORMAL
+// Circular dependency: T1 -> T2 -> T3 -> T1
 // Unaffected thread: T4
 // Completed threads: 1/4
-// Estimated deadlock onset: 10ms
 // Assumption: All threads execute concurrently
 // Terminal output expected: the WFG with thread id, held resources, wait for which thread, and status. Should display DEADLOCK for affected threads.

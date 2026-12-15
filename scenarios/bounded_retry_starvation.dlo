@@ -83,3 +83,15 @@ scenario "Transient starvation under unfair resource contention" {
 
     policy "bounded_retry";
 }
+
+// Workload type: Starvation (Unfair Allocation) via lock barging (acquire immediately after release)
+// Policy: Bounded Retry (release all on retry)
+// Expected result: Transient Starvation (temporary, unlike Livelock)
+
+// Classification: STARVATION (has to be determined by the observables)
+// Aggressie competitors: T1, T2, T3
+// Contested resources: R1
+// Affected thread: T4
+// Estimated starved thread acquisition onset: 75ms (25ms each competitor)
+// Assumption: All threads execute concurrently
+// Terminal output expected: retries + wait of T1, T2 and T3 happening a lot (livelock is non-deterministic)

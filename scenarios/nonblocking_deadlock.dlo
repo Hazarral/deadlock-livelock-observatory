@@ -1,4 +1,4 @@
-scenario "Three-thread circular livelock" {
+scenario "Three-thread circular deadlock in Blocking Policy" {
     resource {
         R1;
         R2;
@@ -45,16 +45,16 @@ scenario "Three-thread circular livelock" {
         T4 release R4;
     }
 
-    policy "bounded_retry";
+    policy "nonblocking";
 }
 
-// Expected result:
-// Classification: LIVELOCK
-// Affected threads: T1, T2, T3
-// Circular resource dependency: T1 -> T2 -> T3 -> T1
+// Workload type: Circular dependency
+// Policy: Nonblocking
+// Expected result: Error, a cycle of 3 threads is formed, everything fails and cleans up
+
+// Classification: ERROR
+// Deadlock cycle: T1 -> T2 -> T3 -> T1
 // Unaffected thread: T4
-// Completed threads: 1/4
-// Estimated retry phase onset: 10ms
-// Detection time: depends on retry threshold
+// Completed threads: 0/4 (due to error)
 // Assumption: All threads execute concurrently
-// Terminal output expected: retries + wait of T1, T2 and T3 happening a lot (livelock is non-deterministic)
+// Terminal output expected: 3 failed acquisition followed by cleanup via release of resources (failed acquisitions have failed releases too)
