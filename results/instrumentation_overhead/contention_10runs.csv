@@ -1,0 +1,37 @@
+run,config,outcome,work_us
+1,baseline,completed,2353546
+1,detection,completed,2354380
+1,full,completed,2330631
+2,baseline,completed,2336186
+2,detection,completed,2345453
+2,full,completed,2374933
+3,baseline,completed,2381965
+3,detection,completed,2393264
+3,full,completed,2401573
+4,baseline,completed,2362731
+4,detection,completed,2353460
+4,full,completed,2444465
+5,baseline,completed,2348672
+5,detection,completed,2360585
+5,full,completed,2336876
+6,baseline,completed,2387479
+6,detection,completed,2353226
+6,full,completed,2405850
+7,baseline,completed,2331486
+7,detection,completed,2348451
+7,full,completed,2359536
+8,baseline,completed,2337141
+8,detection,completed,2369087
+8,full,completed,2326516
+9,baseline,completed,2371874
+9,detection,completed,2337594
+9,full,completed,2344544
+10,baseline,completed,2316151
+10,detection,completed,2318752
+10,full,completed,2321607
+#
+# config      runs  skipped    median_us       min_us       max_us   overhead
+# baseline      10        0      2351109      2316151      2387479          -
+# detection     10        0      2353343      2318752      2393264      +0.1%
+# full          10        0      2352040      2321607      2444465      +0.0%
+# overhead = (median - baseline median) / baseline median

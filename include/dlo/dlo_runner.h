@@ -41,7 +41,8 @@ typedef struct RunnerResult {
     int victims[MAX_THREADS]; //cancelled threads, in the order they were cancelled
     int victim_count;
     long recovery_us;     //total time from each cancel until its victim had let go and ended
-    long elapsed_ms;
+    long elapsed_ms;      //until the runner noticed the end, rounded up to its polling interval
+    long work_us;         //exact time from the start until the last thread finished, -1 if not all finished
     //true when threads were still blocked at the end, they cannot be interrupted or joined
     //so the engine of this scenario was deliberately left allocated (see runner_run)
     bool abandoned;

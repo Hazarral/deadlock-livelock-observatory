@@ -12,6 +12,10 @@ static void* worker_routine(void* arg) {
     //the exit code is carried through worker state, the pthread result is not used
     Worker* worker = (Worker*)arg;
     worker_run(worker);
+    //exact end time, so a benchmark is not rounded up to the runner's polling interval
+    struct timespec end;
+    clock_gettime(CLOCK_MONOTONIC, &end);
+    worker->finished_at_us = (long)end.tv_sec * 1000000L + end.tv_nsec / 1000L;
     worker->finished = true;
     return NULL;
 }
@@ -197,6 +201,7 @@ Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
     worker->yield = 0;
     worker->acquires = 0;
     worker->wait_since_ms = 0;
+    worker->finished_at_us = 0;
     worker->has_made_progress = false;
     worker->thread = 0;
     worker->started = false;
