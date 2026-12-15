@@ -70,7 +70,7 @@ static int worker_acquire(Worker* worker, int resource_id) {
     worker->yield++;
     obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
 
-    if (res != EBUSY || retry_limit <= 0) {
+    if (res != EBUSY || res != EAGAIN || retry_limit <= 0) {
         return res;
     }
 
@@ -94,7 +94,7 @@ static int worker_acquire(Worker* worker, int resource_id) {
         worker->yield++;
 
         //Log after some interval to reduce logging frequency (too much will flood the terminal)
-        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || res != EBUSY) {
+        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || res != EBUSY || res != EAGAIN) {
             obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
         }
 
