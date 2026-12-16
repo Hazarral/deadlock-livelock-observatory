@@ -1,0 +1,61 @@
+scenario "Normal execution in Avoidance Policy" {
+    resource {
+        R1;
+        R2;
+        R3;
+        R4;
+        R5;
+        R6;
+    }
+
+    thread {
+        T1;
+        T2;
+        T3;
+    }
+
+    execute {
+        //T1 only uses R1
+        T1 acquire R1;
+        T1 work 5;
+        T1 release R1;
+        T1 wait 3;
+        T1 acquire R1;
+        T1 work 5;
+        T1 release R1;
+
+        //T2 only uses R2, R3
+        T2 acquire R2;
+        T2 work 5;
+        T2 acquire R3;
+        T2 work 5;
+        T2 release R2;
+        T2 release R3;
+
+        //T3 only uses R4, R5, R6
+        T3 acquire R4;
+        T3 work 5;
+        T3 acquire R5;
+        T3 acquire R6;
+        T3 work 5;
+        T3 release R6;
+        T3 release R4;
+        T3 work 3;
+        T3 release R5;
+    }
+
+    policy "prevention";
+}
+
+// Workload type: Normal Execution (disjoint sets)
+// Policy: Avoidance
+// Expected result: Avoidance
+
+// Classification: COMPLETED
+// Resource sets: T1 -> {R1}, T2 -> {R2, R3}, T3 -> {R4, R5, R6}
+// Successful acquisitions: 6/6
+// Rejected acquisitions: 0/6 (always in safe state)
+// Retry count: 0 (no contention, it's always safe)
+// Completion: 3/3
+// Assumption: All threads execute concurrently
+// Terminal output expected: all threads complete without any failure or anomaly

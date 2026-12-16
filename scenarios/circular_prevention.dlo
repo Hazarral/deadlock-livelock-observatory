@@ -1,4 +1,4 @@
-scenario "Three-thread circular deadlock" {
+scenario "Deadlock prevention with Prevention Policy" {
     resource {
         R1;
         R2;
@@ -45,11 +45,14 @@ scenario "Three-thread circular deadlock" {
         T4 release R4;
     }
 
-    policy "blocking";
+    policy "prevention";
 }
 
-// Expected result:
-// Classification: DEADLOCK
+// Workload type: Circular dependency
+// Policy: Prevention 
+// Expected result: Error, a deadlock is not formed as hold + wait = fail
+
+// Classification: ERROR
 // Deadlock cycle: T1 -> T2 -> T3 -> T1
 // Unaffected thread: T4
 // Completed threads: 1/4

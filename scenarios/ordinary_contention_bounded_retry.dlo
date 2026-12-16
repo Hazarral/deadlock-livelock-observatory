@@ -1,0 +1,44 @@
+scenario "Ordinary Contention in Bounded Retry Policy" {
+    resource {
+        R1;
+        R2;
+    }
+
+    thread {
+        T1;
+        T2;
+        T3;
+    }
+
+    execute {
+        //T1 and T2 contest for R1
+        //T2 and T3 contest for R2
+        T1 acquire R1;
+        T1 work 5;
+        T1 release R1;
+
+        T2 acquire R1;
+        T2 work 5;
+        T2 release R1;
+
+        T2 acquire R2;
+        T2 work 5;
+        T2 release R2;
+
+        T3 acquire R2;
+        T3 work 5;
+        T3 release R2;
+    }
+
+    policy "bounded_retry";
+}
+
+// Workload type: Ordinary Contention
+// Policy: Bounded Retry
+// Expected result: Completed (with some retries)
+
+// Classification: COMPLETED
+// Potentially contested resources: R1, R2
+// Contestants: (T1, T2) -> R1, (T2, T3) -> R2
+// Assumption: All threads execute concurrently
+// Terminal output expected: all threads correctly retry a few times and finish normally

@@ -1,0 +1,48 @@
+scenario "Backward Acquisition in Blocking Policy" {
+    resource {
+        R1;
+        R2;
+        R3;
+        R4;
+        R5;
+        R6;
+    }
+
+    thread {
+        T1;
+        T2;
+    }
+
+    execute {
+        //Non-overlapping resources, normal execution
+        T1 acquire R3;
+        T1 acquire R2;
+        T1 acquire R1;
+        T1 work 5;
+        T1 release R3;
+        T1 release R2;
+        T1 release R1;
+
+        T2 acquire R6;
+        T2 acquire R5;
+        T2 acquire R4;
+        T2 work 5;
+        T2 release R4;
+        T2 release R5;
+        T2 release R6;
+    }
+
+    policy "blocking";
+}
+
+// Workload type: Backward Acquisition
+// Policy: Blocking
+// Expected result: Completed
+
+// Classification: COMPLETED
+// Acquisition orders: T1 -> (R3, R2, R1), T2 -> (T6, R5, R4)
+// Successful acquisitions: 6/6
+// Rejected acquisitions: 0/6
+// Completion: both workers, 2/2
+// Assumption: All threads execute concurrently
+// Terminal output expected: all threads complete without any failure or anomaly

@@ -194,12 +194,28 @@ Enter the .dlo file path (or 'q' to exit):
 ## Scenarios
 The repository has some premade scenarios, written in DLO. Note that since the `dlo_runner.c` allocates memory with 0-based index, the logged threads and resources will have their ID one lower than what is declared in the scenario files. This only holds if the scenario files declare the threads and resources from 1, 2, 3, ... and in ascending order. This is just a quirk to know. 
 
-| Scenario | Demonstrated behavior |
-|---|---|
-| `deadlock.dlo` | Circular resource dependency |
-| `livelock.dlo` | Repeated acquisition attempts without progress |
-| `starvation.dlo` | Unfair resource allocation |
-| `contention.dlo` | Resource contention and convoy effect |
+| Workload type | Blocking | Nonblocking | Bounded retry | Ordered | Prevention | Avoidance |
+|---|---|---|---|---|---|---|
+| Circular dependency | `circular_blocking.dlo` | `circular_nonblocking.dlo` (Immediate failure) | `circular_bounded_retry.dlo` | `circular_ordered.dlo` | `circular_prevention.dlo` (Immediate failure) | `circular_avoidance.dlo` (Completed) |
+| Contention: Convoy | `convoy_blocking.dlo` | N/A — No convoy due to immediate acquisition failure | `convoy_bounded_retry.dlo` (Negative test: livelock false positive) | N/A — Equivalent to blocking | N/A — Equivalent to blocking | N/A — Equivalent to blocking |
+| Contention: Starvation (Unfair allocation) | `starvation_blocking.dlo` (Completed, no starvation detected) | N/A — Immediate acquisition failure | `starvation_bounded_retry.dlo` (Starvation detected) | N/A — Equivalent to blocking | N/A — Equivalent to blocking | N/A — Equivalent to blocking |
+| Contention: Ordinary | `ordinary_contention_blocking.dlo` | N/A — Immediate acquisition failure | `ordinary_contention_bounded_retry.dlo` (Completed with limited retry activity) | N/A — Equivalent to blocking | N/A — Equivalent to blocking | N/A — Equivalent to blocking |
+| Backward acquisition | `backward_acquisition_blocking.dlo` | N/A — No additional policy-specific behavior | N/A — No additional policy-specific behavior | `backward_acquisition_ordered.dlo` (Adversarial test: ordering violation) | N/A — Equivalent to blocking for this workload | N/A — No distinct safety violation demonstrated |
+| Normal execution | `normal_execution_blocking.dlo` | `normal_execution_nonblocking.dlo` | `normal_execution_bounded_retry.dlo` | `normal_execution_ordered.dlo` | `normal_execution_prevention.dlo` | `normal_execution_avoidance.dlo` |
+
+### Experimental coverage
+
+- Total candidate configurations: 36
+- Selected and executed configurations: 20
+- Excluded configurations: 16
+
+### Notation
+
+- Scenario files follow the naming convention `<workload_type>_<policy_name>.dlo`.
+- Each listed scenario has been implemented and functionally tested.
+- Parenthetical annotations describe notable observed results or experimental purposes.
+- N/A indicates a deliberately excluded configuration due to limited additional experimental value, rather than an unsupported workload.
+- Policy equivalence refers to the relevant acquisition behavior under the specified workload, not necessarily identical performance or instrumentation overhead.
 
 ## Testing and Development
 

@@ -1,4 +1,4 @@
-scenario "Three-thread circular livelock" {
+scenario "Deadlock avoidance with Avoidance Policy" {
     resource {
         R1;
         R2;
@@ -45,16 +45,17 @@ scenario "Three-thread circular livelock" {
         T4 release R4;
     }
 
-    policy "bounded_retry";
+    policy "avoidance";
 }
 
-// Expected result:
-// Classification: LIVELOCK
-// Affected threads: T1, T2, T3
-// Circular resource dependency: T1 -> T2 -> T3 -> T1
+// Workload type: Circular dependency
+// Policy: Avoidance
+// Expected result: Completed, a deadlock is not formed as workers wait for unavailable resources until safe state
+
+// Classification: COMPLETED
+// Circular dependency: T1 -> T2 -> T3 -> T1
 // Unaffected thread: T4
-// Completed threads: 1/4
-// Estimated retry phase onset: 10ms
-// Detection time: depends on retry threshold
+// Completed threads: 4/4
 // Assumption: All threads execute concurrently
-// Terminal output expected: retries + wait of T1, T2 and T3 happening a lot (livelock is non-deterministic)
+// Terminal output expected: a lot of unsafe logging from BANKER, then safe and everything finishes.
+// Limitation: Excessive logging, but correctly completed

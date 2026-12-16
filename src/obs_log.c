@@ -294,7 +294,7 @@ void obs_log_retry_giveup(int thread_id, int resource_id, int attempts) {
     pthread_mutex_unlock(&log_mutex);
 }
 
-void obs_log_worker_retry(int thread_id, int resource_id, int result, int retry, int yield) {
+void obs_log_worker_retry(int thread_id, int resource_id, int result, int retry, int yield, bool will_retry) {
     if (!is_enabled) {
         return;
     } 
@@ -302,8 +302,9 @@ void obs_log_worker_retry(int thread_id, int resource_id, int result, int retry,
     char console[192];
     char fields[192];
 
-    snprintf(console, sizeof(console), "T%d R%d failed (err=%d) retry=%d yield=%d",
-             thread_id, resource_id, result, retry, yield);
+    snprintf(console, sizeof(console), "T%d %s R%d (err=%d retry=%d yield=%d)",
+             thread_id, will_retry ? "retrying to acquire" : "failed to acquire",
+             resource_id, result, retry, yield);
     snprintf(fields, sizeof(fields),
              "\"thread\":%d,\"resource\":%d,\"result\":%d,\"retry\":%d,\"yield\":%d",
              thread_id, resource_id, result, retry, yield);
