@@ -16,6 +16,8 @@ An OS project about Adversarial Deadlock and Livelock Observatory, making a mult
 The following instructions assume a fresh Ubuntu 24.04 LTS
 installation with internet access and sudo privileges.
 
+The observatory uses DLO 1.0 (informal versioning), a custom domain-specific language for describing concurrent workloads, resource dependencies, and allocation policies. The language interpreter is integrated into the observatory and requires no separate installation. Its source files start with `dlo_` prefix.
+
 ### 1. Install dependencies
 
 ```bash
