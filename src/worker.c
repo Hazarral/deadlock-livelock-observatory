@@ -78,9 +78,11 @@ static int worker_acquire(Worker* worker, int resource_id) {
 
     worker->retry++;
     worker->yield++;
-    obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
+    
+    bool will_retry = worker_retryable_denial(res) && retry_limit > 0;
+    obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield, will_retry);
 
-    if (!worker_retryable_denial(res) || retry_limit <= 0) {
+    if (!will_retry) {
         return res;
     }
 
@@ -103,12 +105,15 @@ static int worker_acquire(Worker* worker, int resource_id) {
         worker->retry++;
         worker->yield++;
 
+        bool retryable = worker_retryable_denial(res);
+        bool will_retry = retryable && attempt + 1 < retry_limit;
+
         //Log after some interval to reduce logging frequency (too much will flood the terminal)
-        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || !worker_retryable_denial(res)) {
-            obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield);
+        if (worker->yield % WORKER_RETRY_LOG_INTERVAL == 0 || !will_retry) {
+            obs_log_worker_retry(worker->thread_id, resource_id, res, worker->retry, worker->yield, will_retry);
         }
 
-        if (!worker_retryable_denial(res)) {
+        if (!retryable) {
             return res;
         }
     }

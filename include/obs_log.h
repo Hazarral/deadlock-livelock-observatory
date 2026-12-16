@@ -41,7 +41,7 @@ void obs_log_retry(int thread_id, int resource_id, int attempt, int limit, int o
 void obs_log_retry_giveup(int thread_id, int resource_id, int attempts);
 
 //Worker retry counter
-void obs_log_worker_retry(int thread_id, int resource_id, int result, int retry, int yield);
+void obs_log_worker_retry(int thread_id, int resource_id, int result, int retry, int yield, bool will_retry);
 
 //Free-form event: human-readable on the console, structured JSON in the file
 void obs_log_message(const char* component, const char* fmt, ...);

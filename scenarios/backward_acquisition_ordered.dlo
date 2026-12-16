@@ -1,0 +1,49 @@
+scenario "Backward Acquisition critical failure in Ordered Policy" {
+    resource {
+        R1;
+        R2;
+        R3;
+        R4;
+        R5;
+        R6;
+    }
+
+    thread {
+        T1;
+        T2;
+    }
+
+    execute {
+        //Non-overlapping resources, normal execution
+        T1 acquire R3;
+        T1 acquire R2;
+        T1 acquire R1;
+        T1 work 5;
+        T1 release R3;
+        T1 release R2;
+        T1 release R1;
+
+        T2 acquire R6;
+        T2 acquire R5;
+        T2 acquire R4;
+        T2 work 5;
+        T2 release R4;
+        T2 release R5;
+        T2 release R6;
+    }
+
+    policy "ordered";
+}
+
+// Workload type: Backward Acquisition
+// Policy: Ordered
+// Expected result: Error
+
+// Classification: ERROR
+// Acquisition orders: T1 -> (R3, R2, R1), T2 -> (T6, R5, R4)
+// Critical failure acquisition sequences: T1 acquires R3 -> R2, T2 acquires R6 -> R5
+// Successful acquisitions: 2/6
+// Rejected acquisitions: 2/6
+// Completion: none, 0/2
+// Assumption: All threads execute concurrently
+// Terminal output expected: fail fast with T1 relesaing R3 and T2 releasing R6

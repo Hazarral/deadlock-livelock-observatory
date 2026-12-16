@@ -1,4 +1,4 @@
-scenario "Deadlock prevention with Ordered Policy" {
+scenario "Deadlock avoidance with Avoidance Policy" {
     resource {
         R1;
         R2;
@@ -14,6 +14,7 @@ scenario "Deadlock prevention with Ordered Policy" {
     }
 
     execute {
+	    // Currently using 10 for 10ms
         // T1: R1 -> R2
         T1 acquire R1;
         T1 work 10;
@@ -44,16 +45,17 @@ scenario "Deadlock prevention with Ordered Policy" {
         T4 release R4;
     }
 
-    policy "ordered";
+    policy "avoidance";
 }
 
 // Workload type: Circular dependency
-// Policy: Ordered
-// Expected result: Normal, deadlock is prevented by lack of circular wait
+// Policy: Avoidance
+// Expected result: Completed, a deadlock is not formed as workers wait for unavailable resources until safe state
 
-// Classification: NORMAL
+// Classification: COMPLETED
 // Circular dependency: T1 -> T2 -> T3 -> T1
 // Unaffected thread: T4
-// Completed threads: 1/4
+// Completed threads: 4/4
 // Assumption: All threads execute concurrently
-// Terminal output expected: the WFG with thread id, held resources, wait for which thread, and status. Should display DEADLOCK for affected threads.
+// Terminal output expected: a lot of unsafe logging from BANKER, then safe and everything finishes.
+// Limitation: Excessive logging, but correctly completed
