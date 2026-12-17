@@ -82,7 +82,7 @@ void run_deadlock_livelock_observatory(bool obs_log_enabled, bool detector_enabl
         }
 
         //2. File handling
-        FILE* input = fopen(filepath, "rb");
+        FILE* input = fopen(filepath, "r");
         
         //Not too catastrophic, move to next iteration
         if (input == NULL) {
