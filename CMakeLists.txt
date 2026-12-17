@@ -281,3 +281,7 @@ target_link_libraries(latency_experiment PRIVATE project_core)
 #Experiment: instrumentation overhead (same workload with detector/logging off and on)
 add_executable(overhead_experiment tools/overhead_experiment.c)
 target_link_libraries(overhead_experiment PRIVATE project_core)
+
+#Experiment: throughput loss and recovery cost (read-only detection, deadlock recovery on/off)
+add_executable(recovery_experiment tools/recovery_experiment.c)
+target_link_libraries(recovery_experiment PRIVATE project_core)

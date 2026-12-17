@@ -154,6 +154,7 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
                 }
                 worker_remember_held(held, &held_count, op->resource_id);
                 worker->acquires++;
+                worker->ops_done++;
                 worker->yield = 0;
                 break;
 
@@ -168,7 +169,9 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
                         worker_release_all(rm, worker->thread_id, held, &held_count);
                         return EINVAL;
                     }
+                    worker->work_units_done++;
                 }
+                worker->ops_done++;
                 break;
 
             case OP_RELEASE:
@@ -178,6 +181,7 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
                     return res;
                 }
                 worker_forget_held(held, &held_count, op->resource_id);
+                worker->ops_done++;
                 break;
 
             default:
@@ -187,6 +191,7 @@ static int worker_execute_task(Worker* worker, const WorkloadTask* task) {
     }
 
     worker->has_made_progress = true;
+    worker->tasks_completed++;
     return 0;
 }
 
@@ -209,6 +214,9 @@ Worker* worker_init(int thread_id, WorkloadGenerator* generator) {
     worker->retry = 0;
     worker->yield = 0;
     worker->acquires = 0;
+    worker->work_units_done = 0;
+    worker->ops_done = 0;
+    worker->tasks_completed = 0;
     worker->wait_since_ms = 0;
     worker->finished_at_us = 0;
     worker->has_made_progress = false;
@@ -231,6 +239,9 @@ int worker_start(Worker* worker) {
     }
 
     worker->has_made_progress = false;
+    worker->work_units_done = 0;
+    worker->ops_done = 0;
+    worker->tasks_completed = 0;
     worker->finished = false;
     worker->running = true;
 
