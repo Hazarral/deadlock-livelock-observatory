@@ -285,3 +285,7 @@ target_link_libraries(overhead_experiment PRIVATE project_core)
 #Experiment: throughput loss and recovery cost (read-only detection, deadlock recovery on/off)
 add_executable(recovery_experiment tools/recovery_experiment.c)
 target_link_libraries(recovery_experiment PRIVATE project_core)
+
+#Experiment: recovery options (same deadlock, several ways out, compare what each one costs)
+add_executable(recovery_options_experiment tools/recovery_options_experiment.c)
+target_link_libraries(recovery_options_experiment PRIVATE project_core)
