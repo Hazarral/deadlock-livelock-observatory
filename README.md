@@ -70,7 +70,7 @@ Details of the flags can be found in the **Usage** section below.
 When prompted for a scenario file, enter a file path, for example:
 
 ```text
-scenarios/livelock.dlo
+scenarios/circular_blocking.dlo
 ```
 
 Predefined scenarios are available in the `scenarios/` directory.
@@ -97,7 +97,7 @@ without modifying or recompiling the observatory.
 Enter `q` to exit the observatory.
 
 <details>
-<summary>Example livelock execution</summary>
+<summary>Example livelock execution (file has been renamed)</summary>
   
 ```
 hazarral@hazarral-VMware-Virtual-Platform:~/deadlock-livelock-observatory$ ./build/deadlock_livelock_observatory -ld
