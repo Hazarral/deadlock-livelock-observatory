@@ -368,6 +368,12 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
     memset(result, 0, sizeof(*result));
     result->detection_latency_ms = -1;
 
+    for (size_t i = 0; i < scenario->instruction_count; i++) {
+        if (scenario->instructions[i].type == INSTRUCTION_WORK) {
+            result->work_units_total += scenario->instructions[i].duration;
+        }
+    }
+
     const AllocationPolicy* policy = find_policy(scenario->policy);
     if (policy == NULL) {
         return EINVAL;
@@ -529,6 +535,12 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
             else if (engine.workers[i]->finished_at_us > last_end) last_end = engine.workers[i]->finished_at_us;
         }
         if (all_have_time && last_end > 0) result->work_us = last_end - start_us;
+    }
+
+    result->worker_count = engine.worker_count;
+    for (int i = 0; i < engine.worker_count; i++) {
+        result->work_units_done += engine.workers[i]->work_units_done;
+        result->tasks_completed += engine.workers[i]->tasks_completed;
     }
 
     if (trace != NULL) {

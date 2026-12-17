@@ -1,0 +1,12 @@
+run,config,outcome,work_us,work_done,work_total,completion_ratio,throughput,detection_latency_ms,recovery_us,victims,tasks_completed,workers,elapsed_ms,abandoned
+1,deadlock_no_recovery,deadlock,-1,35,65,0.538,-1.000,19,0,0,1,4,30,true
+2,deadlock_no_recovery,deadlock,-1,35,65,0.538,-1.000,19,0,0,1,4,31,true
+3,deadlock_no_recovery,deadlock,-1,35,65,0.538,-1.000,19,0,0,1,4,31,true
+4,deadlock_no_recovery,deadlock,-1,35,65,0.538,-1.000,19,0,0,1,4,30,true
+5,deadlock_no_recovery,deadlock,-1,35,65,0.538,-1.000,19,0,0,1,4,30,true
+#
+# config               runs unsettled median_work_us median_throughput completion_ratio throughput_loss_pct median_recovery_us victims median_work_lost median_detection_ms median_elapsed_ms
+# deadlock_no_recovery    5         5            n/a               n/a            0.538                 n/a                n/a       0               30                  19               30
+# throughput = work_done / (work_us / 1e6) in completed work units per second
+# throughput_loss_pct = (1 - median_throughput / baseline_median_throughput) * 100
+# work_lost = work_total - work_done; completion_ratio = work_done / work_total
