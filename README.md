@@ -198,7 +198,7 @@ The repository has some premade scenarios, written in DLO. Note that since the `
 
 | Workload type | Blocking | Nonblocking | Bounded retry | Ordered | Prevention | Avoidance |
 |---|---|---|---|---|---|---|
-| Circular dependency | `circular_blocking.dlo` | `circular_nonblocking.dlo` (Immediate failure) | `circular_bounded_retry.dlo` | `circular_ordered.dlo` | `circular_prevention.dlo` (Immediate failure) | `circular_avoidance.dlo` (Completed) |
+| Circular dependency | `circular_blocking.dlo` (Deadlock) | `circular_nonblocking.dlo` (Immediate failure) | `circular_bounded_retry.dlo` (Livelock) | `circular_ordered.dlo` | `circular_prevention.dlo` (Immediate failure) | `circular_avoidance.dlo` (Completed) |
 | Contention: Convoy | `convoy_blocking.dlo` | N/A — No convoy due to immediate acquisition failure | `convoy_bounded_retry.dlo` (Negative test: livelock false positive) | N/A — Equivalent to blocking | N/A — Equivalent to blocking | N/A — Equivalent to blocking |
 | Contention: Starvation (Unfair allocation) | `starvation_blocking.dlo` (Completed, no starvation detected) | N/A — Immediate acquisition failure | `starvation_bounded_retry.dlo` (Starvation detected) | N/A — Equivalent to blocking | N/A — Equivalent to blocking | N/A — Equivalent to blocking |
 | Contention: Ordinary | `ordinary_contention_blocking.dlo` | N/A — Immediate acquisition failure | `ordinary_contention_bounded_retry.dlo` (Completed with limited retry activity) | N/A — Equivalent to blocking | N/A — Equivalent to blocking | N/A — Equivalent to blocking |
