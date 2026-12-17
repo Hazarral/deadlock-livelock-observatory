@@ -154,7 +154,7 @@ mkdir -p results/throughput_recovery
   > results/throughput_recovery/deadlock_no_recovery_5runs.csv
 ```
 
-The experiment uses only `project_core` and does not require logging to be enabled.
+The experiment uses only `project_core` and doesn't require logging to be enabled.
 
 Raw data:
 
