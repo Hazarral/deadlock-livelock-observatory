@@ -1,8 +1,3 @@
-// Fault-free ideal baseline for the throughput/recovery experiment.
-// Same 4 threads, 4 resources, instruction counts and 65 work units as
-// circular_blocking.dlo, but each thread uses its own resource, so there is
-// no contention and no deadlock. Expected result: completed.
-
 scenario "Parallel workload without contention (ideal baseline)" {
     resource {
         R1;
@@ -51,3 +46,8 @@ scenario "Parallel workload without contention (ideal baseline)" {
 
     policy "blocking";
 }
+
+// Fault-free ideal baseline for the throughput/recovery experiment.
+// Same 4 threads, 4 resources, instruction counts and 65 work units as
+// circular_blocking.dlo, but each thread uses its own resource, so there is
+// no contention and no deadlock. Expected result: completed.
