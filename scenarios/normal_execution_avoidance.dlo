@@ -44,7 +44,7 @@ scenario "Normal execution in Avoidance Policy" {
         T3 release R5;
     }
 
-    policy "prevention";
+    policy "avoidance";
 }
 
 // Workload type: Normal Execution (disjoint sets)
