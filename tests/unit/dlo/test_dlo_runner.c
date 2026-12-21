@@ -306,6 +306,131 @@ static void test_recovery_on_without_deadlock(void) {
     printf("[PASS] recovery_on_without_deadlock\n");
 }
 
+//---- Opt-in liveness options: starvation_bypasses, aging, recover_liveness ----
+
+//Three threads in a circle under the Banker's algorithm: they wait (retry) but nobody starves
+static Scenario* make_circular_avoidance(void) {
+    Scenario* s = make("avoidance", 3, 3);
+    for (int t = 0; t < 3; t++) {
+        int first = t, second = (t + 1) % 3;
+        add(s, INSTRUCTION_ACQUIRE, t, first, 0);
+        add(s, INSTRUCTION_WORK, t, -1, 10);
+        add(s, INSTRUCTION_ACQUIRE, t, second, 0);
+        add(s, INSTRUCTION_WORK, t, -1, 10);
+        add(s, INSTRUCTION_RELEASE, t, second, 0);
+        add(s, INSTRUCTION_RELEASE, t, first, 0);
+    }
+    return s;
+}
+
+static void test_bypass_rule_removes_false_starvation(void) {
+    //NEGATIVE TEST: retrying a lot is not starvation if nobody else takes the resource you want
+    Scenario* s = make_circular_avoidance();
+    RunnerOptions o = fast();
+    o.starvation_bypasses = 5;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r, true) == 0);
+    assert(r.outcome == RUNNER_COMPLETED);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] bypass_rule_removes_false_starvation\n");
+}
+
+//T1..T3 take R1 again and again under bounded retry, T4 asks a little later
+static Scenario* make_retry_starvation(void) {
+    Scenario* s = make("bounded_retry", 1, 4);
+    for (int t = 0; t < 3; t++) {
+        for (int round = 0; round < 5; round++) {
+            add(s, INSTRUCTION_ACQUIRE, t, 0, 0);
+            add(s, INSTRUCTION_WORK, t, -1, 5);
+            add(s, INSTRUCTION_RELEASE, t, 0, 0);
+        }
+    }
+    add(s, INSTRUCTION_WAIT, 3, -1, 3);
+    add(s, INSTRUCTION_ACQUIRE, 3, 0, 0);
+    add(s, INSTRUCTION_WORK, 3, -1, 1);
+    add(s, INSTRUCTION_RELEASE, 3, 0, 0);
+    return s;
+}
+
+static void test_bypass_rule_still_finds_starvation(void) {
+    Scenario* s = make_retry_starvation();
+    RunnerOptions o = fast();
+    o.starvation_bypasses = 5;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r, true) == 0);
+    assert(r.outcome == RUNNER_STARVATION);
+    //All four threads retry here, so the competitors also pass each other over:
+    //which of them is reported can vary, as with the original rule
+    assert(r.starved_thread >= 0 && r.starved_thread < 4);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] bypass_rule_still_finds_starvation\n");
+}
+
+static void test_aging_prevents_starvation(void) {
+    Scenario* s = make_retry_starvation();
+    RunnerOptions o = fast();
+    o.aging = true;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r, true) == 0);
+    assert(r.outcome == RUNNER_COMPLETED);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] aging_prevents_starvation\n");
+}
+
+static void test_recovers_from_starvation_with_aging(void) {
+    Scenario* s = make_retry_starvation();
+    RunnerOptions o = fast();
+    o.recover_liveness = true;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r, true) == 0);
+    assert(r.outcome == RUNNER_RECOVERED);
+    assert(r.aging_recovery);
+    assert(r.victim_count == 0); //nobody had to be cancelled
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] recovers_from_starvation_with_aging\n");
+}
+
+//Opposite order under bounded retry: both keep retrying while holding, nobody progresses
+static Scenario* make_livelock(void) {
+    Scenario* s = make("bounded_retry", 2, 2);
+    add(s, INSTRUCTION_ACQUIRE, 0, 0, 0);
+    add(s, INSTRUCTION_WORK, 0, -1, 10);
+    add(s, INSTRUCTION_ACQUIRE, 0, 1, 0);
+    add(s, INSTRUCTION_RELEASE, 0, 1, 0);
+    add(s, INSTRUCTION_RELEASE, 0, 0, 0);
+    add(s, INSTRUCTION_ACQUIRE, 1, 1, 0);
+    add(s, INSTRUCTION_WORK, 1, -1, 10);
+    add(s, INSTRUCTION_ACQUIRE, 1, 0, 0);
+    add(s, INSTRUCTION_RELEASE, 1, 0, 0);
+    add(s, INSTRUCTION_RELEASE, 1, 1, 0);
+    return s;
+}
+
+static void test_livelock_without_recovery_is_unchanged(void) {
+    Scenario* s = make_livelock();
+    RunnerOptions o = fast();
+    o.recover = true; //deadlock recovery alone does not touch a livelock
+    RunnerResult r;
+    assert(runner_run(s, &o, &r, true) == 0);
+    assert(r.outcome == RUNNER_LIVELOCK);
+    assert(r.victim_count == 0);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] livelock_without_recovery_is_unchanged\n");
+}
+
+static void test_recovers_from_livelock(void) {
+    Scenario* s = make_livelock();
+    RunnerOptions o = fast();
+    o.recover_liveness = true;
+    RunnerResult r;
+    assert(runner_run(s, &o, &r, true) == 0);
+    assert(r.outcome == RUNNER_RECOVERED);
+    assert(r.victim_count == 1); //one thread was terminated, the other one finished
+    assert(r.tasks_completed == 1);
+    assert(scenario_destroy(s) == 0);
+    printf("[PASS] recovers_from_livelock\n");
+}
+
 int main(void) {
     test_recovers_three_thread_cycle();
     test_recovery_cancels_thread_holding_least();
@@ -315,6 +440,12 @@ int main(void) {
     test_contention_completes();
     test_deadlock();
     test_ordered_prevents_deadlock();
+    test_bypass_rule_removes_false_starvation();
+    test_bypass_rule_still_finds_starvation();
+    test_aging_prevents_starvation();
+    test_recovers_from_starvation_with_aging();
+    test_livelock_without_recovery_is_unchanged();
+    test_recovers_from_livelock();
     test_timeout_without_cycle();
     test_error_release_not_held();
     test_thread_without_instructions();

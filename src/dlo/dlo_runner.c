@@ -329,12 +329,51 @@ static int recover(Engine* e, const Scenario* scenario, FILE* trace, RunnerResul
     return 0;
 }
 
+//Recovery from livelock by process termination (Lecture 6): cancels the stuck thread that holds
+//the fewest resources and waits until it has given everything back. 0 on success
+static int cancel_liveness_victim(Engine* e, const Scenario* scenario, FILE* trace, RunnerResult* result,
+                                  const int* stuck_ids, int stuck_count) {
+    int victim = recovery_select_victim(e->recovery, stuck_ids, stuck_count);
+    Worker* worker = NULL;
+    for (int i = 0; i < e->worker_count; i++) {
+        if (e->workers[i]->thread_id == victim) worker = e->workers[i];
+    }
+    if (worker == NULL || rm_is_cancelled(e->rm, victim) || result->victim_count >= MAX_THREADS) {
+        return EDEADLK;
+    }
+
+    const long start = now_us();
+    int err = recovery_cancel_victim(e->recovery, victim);
+    if (err != 0) {
+        return err;
+    }
+    for (int waited = 0; waited < RUNNER_STOP_GRACE_MS && !worker_settled(worker); waited++) {
+        sleep_ms(1);
+    }
+    if (!worker_settled(worker)) {
+        return ETIMEDOUT;
+    }
+
+    const long took = now_us() - start;
+    result->recovery_us += took;
+    result->victims[result->victim_count++] = victim;
+    obs_log_message("RECOVERY", "livelock: victim thread id %d ended after %ld us", victim, took);
+    if (trace != NULL) {
+        fprintf(trace, "[TRACE] Recovery from livelock: cancelled %s after %ld us\n",
+                scenario->threads[victim], took);
+    }
+    return 0;
+}
+
 RunnerOptions runner_default_options(void) {
     RunnerOptions options;
     options.timeout_ms = 3000;
     options.poll_interval_ms = 10;
     options.livelock_retries = 1000;
     options.recover = false;
+    options.aging = false;
+    options.recover_liveness = false;
+    options.starvation_bypasses = 0;
     options.trace = NULL;
     return options;
 }
@@ -389,6 +428,9 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
     err = engine_build(&engine, scenario, policy, detector_enabled);
     if (err != 0) {
         return err;
+    }
+    if (options->aging) {
+        rm_set_aging(engine.rm, true);
     }
 
     FILE* trace = options->trace;
@@ -493,7 +535,11 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
                     livelocked = true;
                 }
                 // STARVATION rule: this thread is stuck for a while BUT others get resources
-                if (stuck_polls[i] >= RUNNER_STARVATION_POLLS && idle_polls == 0) {
+                // Optional stricter rule: it must also have been passed over on its request
+                // (others got the very resource it keeps asking for)
+                bool passed_over = options->starvation_bypasses <= 0 ||
+                    rm_bypass_count(engine.rm, w->thread_id) >= options->starvation_bypasses;
+                if (stuck_polls[i] >= RUNNER_STARVATION_POLLS && idle_polls == 0 && passed_over) {
                     starved_id = w->thread_id;
                 }
             }
@@ -503,6 +549,14 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
                 obs_log_message("DETECTOR", "Livelock confirmed after %d idle polls", idle_polls);
                 result->detection_latency_ms = now_ms() - problem_start_ms(&engine, stuck_ids, stuck_count);
 
+                // Opt-in recovery: one victim stops retrying and gives back what it holds
+                if (options->recover_liveness &&
+                    cancel_liveness_victim(&engine, scenario, trace, result, stuck_ids, stuck_count) == 0) {
+                    idle_polls = 0;
+                    memset(stuck_polls, 0, sizeof(stuck_polls));
+                    continue;
+                }
+
                 outcome = RUNNER_LIVELOCK;
                 break;
             }
@@ -511,6 +565,21 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
 
                 result->starved_thread = starved_id;
                 result->detection_latency_ms = now_ms() - problem_start_ms(&engine, &starved_id, 1);
+
+                // Opt-in recovery by aging (Lecture 5): from now on the thread that has waited
+                // longest is served first, so the starved thread is next
+                if (options->recover_liveness && !rm_aging_enabled(engine.rm)) {
+                    rm_set_aging(engine.rm, true);
+                    result->aging_recovery = true;
+                    obs_log_message("RECOVERY", "starvation: aging switched on for T%d", starved_id);
+                    if (trace != NULL) {
+                        fprintf(trace, "[TRACE] Recovery from starvation: aging switched on for %s\n",
+                                scenario->threads[starved_id]);
+                    }
+                    memset(stuck_polls, 0, sizeof(stuck_polls));
+                    continue;
+                }
+
                 outcome = RUNNER_STARVATION;
                 break;
             }
@@ -520,6 +589,11 @@ int runner_run(const Scenario* scenario, const RunnerOptions* options, RunnerRes
             outcome = RUNNER_TIMEOUT;
             break;
         }
+    }
+
+    //Everything finished, but only because aging was switched on against a starvation
+    if (outcome == RUNNER_COMPLETED && result->aging_recovery) {
+        outcome = RUNNER_RECOVERED;
     }
 
     result->outcome = outcome;

@@ -477,6 +477,93 @@ static void test_held_count_and_cancel_arguments(void) {
     printf("[PASS] held_count_and_cancel_arguments\n");
 }
 
+//---- Starvation and aging for retried requests (Lecture 5) ----
+
+static void test_retried_request_is_counted_when_passed_over(void) {
+    ResourceManager* rm = rm_create(0, &rm_bounded_retry_policy, NULL);
+    assert(rm != NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+
+    //Thread 0 holds R0, thread 1 asks and is refused: its request is remembered
+    assert(rm_acquire(rm, 0, 0) == 0);
+    assert(rm_acquire(rm, 1, 0) == EBUSY);
+    assert(rm_bypass_count(rm, 1) == 0);
+
+    //Thread 0 gives R0 back and takes it again before thread 1 retries: thread 1 was passed over
+    for (int round = 1; round <= 3; round++) {
+        assert(rm_release(rm, 0, 0) == 0);
+        assert(rm_acquire(rm, 0, 0) == 0);
+        assert(rm_acquire(rm, 1, 0) == EBUSY);
+        assert(rm_bypass_count(rm, 1) == round);
+    }
+
+    //Once thread 1 gets it, its request and its count are gone
+    assert(rm_release(rm, 0, 0) == 0);
+    assert(rm_acquire(rm, 1, 0) == 0);
+    assert(rm_bypass_count(rm, 1) == 0);
+    assert(rm_release(rm, 1, 0) == 0);
+    assert(rm_destroy(rm) == 0);
+    printf("[PASS] retried_request_is_counted_when_passed_over\n");
+}
+
+static void test_aging_serves_the_longest_waiting_request(void) {
+    ResourceManager* rm = rm_create(0, &rm_bounded_retry_policy, NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(!rm_aging_enabled(rm));
+    assert(rm_set_aging(rm, true) == 0);
+    assert(rm_aging_enabled(rm));
+
+    assert(rm_acquire(rm, 0, 0) == 0);
+    assert(rm_acquire(rm, 1, 0) == EBUSY); //thread 1 starts waiting
+
+    //Thread 0 releases and asks again at once, but thread 1 has waited longer: it goes first
+    assert(rm_release(rm, 0, 0) == 0);
+    assert(rm_acquire(rm, 0, 0) == EBUSY);
+    assert(rm_acquire(rm, 1, 0) == 0);
+    assert(rm_bypass_count(rm, 1) == 0);
+
+    assert(rm_release(rm, 1, 0) == 0);
+    assert(rm_destroy(rm) == 0);
+    printf("[PASS] aging_serves_the_longest_waiting_request\n");
+}
+
+static void test_abandoned_request_expires(void) {
+    //A thread that stopped retrying must not hold the others back forever
+    ResourceManager* rm = rm_create(0, &rm_bounded_retry_policy, NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(rm_set_aging(rm, true) == 0);
+    assert(rm_acquire(rm, 0, 0) == 0);
+    assert(rm_acquire(rm, 1, 0) == EBUSY); //thread 1 asks once, then gives up
+    assert(rm_release(rm, 0, 0) == 0);
+
+    pause_ms(RM_REQUEST_STALE_MS + 30);
+    assert(rm_acquire(rm, 0, 0) == 0); //thread 1's old request no longer counts
+    assert(rm_release(rm, 0, 0) == 0);
+    assert(rm_destroy(rm) == 0);
+    printf("[PASS] abandoned_request_expires\n");
+}
+
+static void test_blocking_requests_are_not_tracked(void) {
+    //Only retried requests are remembered, the blocking policy behaves exactly as before
+    ResourceManager* rm = rm_create(0, NULL, NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(rm_acquire(rm, 0, 0) == 0);
+    assert(rm_release(rm, 0, 0) == 0);
+    assert(!rm->tracking);
+    assert(rm_destroy(rm) == 0);
+    printf("[PASS] blocking_requests_are_not_tracked\n");
+}
+
+static void test_cancel_ends_a_retried_request(void) {
+    //A recovery victim gets nothing more, also under a policy that never waits
+    ResourceManager* rm = rm_create(0, &rm_bounded_retry_policy, NULL);
+    assert(rm_add_resource(rm, 0) == 0);
+    assert(rm_cancel(rm, 1) == 0);
+    assert(rm_acquire(rm, 1, 0) == ECANCELED);
+    assert(rm_destroy(rm) == 0);
+    printf("[PASS] cancel_ends_a_retried_request\n");
+}
+
 int main(void) {
     test_cancel_before_wait();
     test_cancel_wakes_blocked_waiter();
@@ -494,6 +581,11 @@ int main(void) {
     test_avoidance_policy();
     test_shared_release_semantics();
     test_null_and_invalid_arguments();
+    test_retried_request_is_counted_when_passed_over();
+    test_aging_serves_the_longest_waiting_request();
+    test_abandoned_request_expires();
+    test_blocking_requests_are_not_tracked();
+    test_cancel_ends_a_retried_request();
 
     printf("All unit resource manager tests passed!\n");
 
