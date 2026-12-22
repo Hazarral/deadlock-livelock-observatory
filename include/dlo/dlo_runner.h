@@ -29,6 +29,12 @@ typedef struct RunnerOptions {
     int poll_interval_ms; //how often the detector is asked, must be > 0
     int livelock_retries; //retry threshold handed to the livelock detector, must be > 0
     bool recover;         //cancel a victim on deadlock instead of ending the run
+    //---- Opt-in, all off by default so earlier results stay the same ----
+    bool aging;           //aging for retried requests from the start (Lecture 5)
+    bool recover_liveness; //livelock: cancel a victim (process termination, Lecture 6)
+                           //starvation: switch aging on (Lecture 5)
+    int starvation_bypasses; //> 0: a thread only counts as starving once it was passed over
+                             //this many times on its request, 0 = the original rule
     FILE* trace;          //NULL = silent, otherwise [TRACE] lines are written here (verbose mode)
 } RunnerOptions;
 
@@ -40,6 +46,7 @@ typedef struct RunnerResult {
     long detection_latency_ms; //time from the problem starting to it being reported, -1 = no problem found
     int victims[MAX_THREADS]; //cancelled threads, in the order they were cancelled
     int victim_count;
+    bool aging_recovery;  //recover_liveness switched aging on to end a starvation
     long recovery_us;     //total time from each cancel until its victim had let go and ended
     long elapsed_ms;      //until the runner noticed the end, rounded up to its polling interval
     long work_us;         //exact time from the start until the last thread finished, -1 if not all finished

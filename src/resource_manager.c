@@ -1,3 +1,5 @@
+//clock_gettime and CLOCK_MONOTONIC are POSIX, and CMAKE_C_EXTENSIONS is OFF
+#define _POSIX_C_SOURCE 200809L
 #include "resource_manager.h"
 #include "constants.h"
 #include "obs_log.h"
@@ -7,6 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 //The caller must hold rm->lock
 static Resource* find_resource(const ResourceManager* rm, int resource_id) {
@@ -40,6 +43,66 @@ static int grow_if_full(ResourceManager* rm) {
     rm->resources = new_buffer;
     rm->capacity = new_capacity;
     return 0;
+}
+
+//---- Starvation and aging (Lecture 5), the caller must hold rm->lock ----
+
+static long now_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long)ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+//A request counts only while the thread keeps asking. A thread that gave up or ended
+//stops asking, and after RM_REQUEST_STALE_MS its request no longer counts
+static bool request_is_live(const ResourceManager* rm, int thread_id, long now) {
+    return rm->want[thread_id] >= 0 && now - rm->want_seen_ms[thread_id] <= RM_REQUEST_STALE_MS;
+}
+
+static void remember_request(ResourceManager* rm, int thread_id, int resource_id, long now) {
+    if (rm->want[thread_id] != resource_id || !request_is_live(rm, thread_id, now)) {
+        rm->want[thread_id] = resource_id;
+        rm->want_since_ms[thread_id] = now;
+        rm->bypassed[thread_id] = 0;
+    }
+    rm->want_seen_ms[thread_id] = now;
+    rm->tracking = true;
+}
+
+//Did `other` ask for the resource before `thread_id`? A thread that has not asked yet comes
+//after everyone who is already asking, even when both happened in the same millisecond
+static bool asked_earlier(const ResourceManager* rm, int other, int thread_id, int resource_id, long now) {
+    if (other == thread_id || rm->want[other] != resource_id || !request_is_live(rm, other, now)) {
+        return false;
+    }
+    bool i_am_asking = rm->want[thread_id] == resource_id && request_is_live(rm, thread_id, now);
+    return !i_am_asking || rm->want_since_ms[other] < rm->want_since_ms[thread_id];
+}
+
+//Aging: is another thread still asking for this resource, and has it waited longer?
+//With equal base priorities, the longest wait means the highest aged priority
+static bool older_request_waiting(const ResourceManager* rm, int resource_id, int thread_id, long now) {
+    for (int other = 0; other < MAX_THREADS; other++) {
+        if (asked_earlier(rm, other, thread_id, resource_id, now)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+//The thread was just granted the resource: everyone who asked for it earlier was passed over
+static void note_grant(ResourceManager* rm, int resource_id, int thread_id) {
+    if (!rm->tracking || thread_id < 0 || thread_id >= MAX_THREADS) {
+        return; //no request was ever remembered, nothing to count
+    }
+    long now = now_ms();
+    for (int other = 0; other < MAX_THREADS; other++) {
+        if (asked_earlier(rm, other, thread_id, resource_id, now)) {
+            rm->bypassed[other]++;
+        }
+    }
+    rm->want[thread_id] = -1;
+    rm->bypassed[thread_id] = 0;
 }
 
 //Shared policy helpers
@@ -89,8 +152,23 @@ static int try_acquire_locked(Resource* resource, int thread_id) {
 
 //The caller must hold rm->lock
 //Takes a resource without waiting and always releases rm->lock.
-static int acquire_nowait(ResourceManager* rm, Resource* resource, int thread_id) {
-    int err = try_acquire_locked(resource, thread_id);
+//retried: the caller will repeat the request on EBUSY (bounded retry). Only then the request
+//is remembered for starvation counting and, with aging on, an older request goes first
+static int acquire_nowait(ResourceManager* rm, Resource* resource, int thread_id, bool retried) {
+    int err;
+    long now = retried ? now_ms() : 0;
+
+    if (retried && rm->aging && older_request_waiting(rm, resource->resource_id, thread_id, now)) {
+        err = EBUSY; //aging: a thread that has waited longer is served first
+    } else {
+        err = try_acquire_locked(resource, thread_id);
+    }
+
+    if (err == 0) {
+        note_grant(rm, resource->resource_id, thread_id);
+    } else if (retried) {
+        remember_request(rm, thread_id, resource->resource_id, now);
+    }
     pthread_mutex_unlock(&rm->lock);
 
     if (err != 0) {
@@ -175,6 +253,7 @@ static int acquire_wait(ResourceManager* rm, Resource* resource, int thread_id) 
 
     if (err == 0) {
         resource->owner_thread_id = thread_id;
+        note_grant(rm, resource->resource_id, thread_id);
     }
     pthread_mutex_unlock(&rm->lock);
 
@@ -264,7 +343,7 @@ static int prevention_request(ResourceManager* rm, int thread_id, int resource_i
 
     if (thread_holds_any(rm, thread_id)) {
         //Never wait while holding a resource: take it now or give up
-        return acquire_nowait(rm, resource, thread_id);
+        return acquire_nowait(rm, resource, thread_id, false);
     }
 
     return acquire_wait(rm, resource, thread_id);
@@ -396,7 +475,7 @@ static int avoidance_request(ResourceManager* rm, int thread_id, int resource_id
         return EAGAIN;
     }
 
-    err = acquire_nowait(rm, resource, thread_id);
+    err = acquire_nowait(rm, resource, thread_id, false);
     int result = err == EBUSY ? EAGAIN : err;
     obs_log_banker(thread_id, resource_id, 1, result);
     return result;
@@ -461,7 +540,8 @@ static int nonblocking_request(ResourceManager* rm, int thread_id, int resource_
         return EDEADLK;
     }
 
-    return acquire_nowait(rm, resource, thread_id);
+    //Bounded retry repeats this request, so it is remembered (starvation, aging)
+    return acquire_nowait(rm, resource, thread_id, rm->policy->retry_limit > 0);
 }
 
 const AllocationPolicy rm_blocking_policy = {
@@ -533,6 +613,15 @@ ResourceManager* rm_create(size_t initial_capacity, const AllocationPolicy* poli
     rm->wfg = wfg;
     memset(rm->cancelled, 0, sizeof(rm->cancelled));
 
+    rm->tracking = false;
+    rm->aging = false;
+    for (int t = 0; t < MAX_THREADS; t++) {
+        rm->want[t] = -1;
+        rm->want_since_ms[t] = 0;
+        rm->want_seen_ms[t] = 0;
+        rm->bypassed[t] = 0;
+    }
+
     return rm;
 }
 
@@ -603,9 +692,11 @@ int rm_acquire(ResourceManager* rm, int thread_id, int resource_id) {
         return err;
     }
     const AllocationPolicy* policy = rm->policy;
+    //A cancelled thread (a recovery victim) gets nothing more, also under a policy that never waits
+    bool cancelled = is_cancelled_locked(rm, thread_id);
     pthread_mutex_unlock(&rm->lock);
 
-    int result = policy->request(rm, thread_id, resource_id);
+    int result = cancelled ? ECANCELED : policy->request(rm, thread_id, resource_id);
 
     if (result != EBUSY) {
         obs_log_acquire(thread_id, resource_id, result);
@@ -698,4 +789,35 @@ size_t rm_held_count(ResourceManager* rm, int thread_id) {
     }
     pthread_mutex_unlock(&rm->lock);
     return held;
+}
+
+int rm_set_aging(ResourceManager* rm, bool enabled) {
+    if (rm == NULL) {
+        return EINVAL;
+    }
+
+    int err = pthread_mutex_lock(&rm->lock);
+    if (err != 0) {
+        return err;
+    }
+    rm->aging = enabled;
+    return pthread_mutex_unlock(&rm->lock);
+}
+
+bool rm_aging_enabled(ResourceManager* rm) {
+    if (rm == NULL || pthread_mutex_lock(&rm->lock) != 0) {
+        return false;
+    }
+    bool enabled = rm->aging;
+    pthread_mutex_unlock(&rm->lock);
+    return enabled;
+}
+
+int rm_bypass_count(ResourceManager* rm, int thread_id) {
+    if (rm == NULL || thread_id < 0 || thread_id >= MAX_THREADS || pthread_mutex_lock(&rm->lock) != 0) {
+        return 0;
+    }
+    int count = request_is_live(rm, thread_id, now_ms()) ? rm->bypassed[thread_id] : 0;
+    pthread_mutex_unlock(&rm->lock);
+    return count;
 }

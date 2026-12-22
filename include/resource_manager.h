@@ -39,6 +39,21 @@ struct ResourceManager {
     //Protects resources, count, capacity, policy, cancelled and the owner of every resource
     //It is never held while a thread is blocked waiting for a resource
     pthread_mutex_t lock;
+
+    //---- Starvation and aging (Lecture 5) ----
+    //Only requests that are RETRIED (bounded retry policy) are remembered here.
+    //Blocking and single-shot requests are never tracked, so for them nothing changes.
+    bool tracking;                   //true once any request was remembered
+    int want[MAX_THREADS];           //resource id the thread keeps asking for, -1 = nothing
+    long want_since_ms[MAX_THREADS]; //when it started asking, its age for aging
+    long want_seen_ms[MAX_THREADS];  //when it last asked, older requests are forgotten
+    //How often another thread got the resource although this thread had asked first.
+    //A thread that keeps being passed over is starving.
+    int bypassed[MAX_THREADS];
+    //AGING: a retried request may only be granted if no OLDER request for the same resource
+    //is still waiting. The waiting time is the priority, so the thread that has waited longest
+    //is served first and nobody waits forever. Off by default
+    bool aging;
 };
 
 //The default policy: the requesting thread blocks until the resource is free
@@ -82,8 +97,8 @@ int rm_release(ResourceManager* rm, int thread_id, int resource_id);
 
 int rm_set_policy(ResourceManager* rm, const AllocationPolicy* policy);
 
-//Cancels a thread for the lifetime of the manager: a wait it is in, or starts later,
-//returns ECANCELED. It keeps its resources until it releases them itself.
+//Cancels a thread for the lifetime of the manager: a wait it is in, or any request it
+//makes later, returns ECANCELED. It keeps its resources until it releases them itself.
 int rm_cancel(ResourceManager* rm, int thread_id);
 
 bool rm_is_cancelled(ResourceManager* rm, int thread_id);
@@ -93,5 +108,15 @@ size_t rm_held_count(ResourceManager* rm, int thread_id);
 
 //Retry budget for EBUSY/EAGAIN of the current policy, 0 when it must not retry
 int rm_retry_limit(ResourceManager* rm);
+
+//A request that was not repeated for this long is forgotten (the thread gave up or ended)
+#define RM_REQUEST_STALE_MS (100)
+
+//Aging for retried requests (Lecture 5), off by default, can be switched on while threads run
+int rm_set_aging(ResourceManager* rm, bool enabled);
+bool rm_aging_enabled(ResourceManager* rm);
+
+//How many times the thread was passed over on the request it keeps retrying, 0 when none
+int rm_bypass_count(ResourceManager* rm, int thread_id);
 
 #endif // RESOURCE_MANAGER_H
