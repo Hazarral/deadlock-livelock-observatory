@@ -97,100 +97,101 @@ without modifying or recompiling the observatory.
 Enter `q` to exit the observatory.
 
 <details>
-<summary>Example livelock execution (file has been renamed)</summary>
+<summary>Example livelock execution</summary>
   
 ```
 hazarral@hazarral-VMware-Virtual-Platform:~/deadlock-livelock-observatory$ ./build/deadlock_livelock_observatory -ld
 Welcome to Deadlock-Livelock Observatory :3
-Enter the .dlo file path (or 'q' to exit): /home/hazarral/deadlock-livelock-observatory/scenarios/livelock.dlo
-86046.128 [ACQUIRE ] T0 acquired R0
-86046.729 [ACQUIRE ] T3 acquired R3
-86047.124 [ACQUIRE ] T1 acquired R1
-86047.207 [ACQUIRE ] T2 acquired R2
-86052.285 [RELEASE ] T3 released R3
-86058.980 [WORKER  ] T0 R1 failed (err=16) retry=1 yield=1
-86059.031 [WORKER  ] T0 R1 failed (err=16) retry=100 yield=100
-86059.042 [WORKER  ] T2 R0 failed (err=16) retry=1 yield=1
-86059.054 [WORKER  ] T2 R0 failed (err=16) retry=100 yield=100
-86060.041 [WORKER  ] T1 R2 failed (err=16) retry=1 yield=1
-86060.096 [WORKER  ] T1 R2 failed (err=16) retry=100 yield=100
-86060.204 [WORKER  ] T0 R1 failed (err=16) retry=200 yield=200
-86060.223 [WORKER  ] T2 R0 failed (err=16) retry=200 yield=200
-86061.178 [WORKER  ] T1 R2 failed (err=16) retry=200 yield=200
-86061.433 [WORKER  ] T2 R0 failed (err=16) retry=300 yield=300
-86061.474 [WORKER  ] T0 R1 failed (err=16) retry=300 yield=300
-86062.558 [WORKER  ] T0 R1 failed (err=16) retry=400 yield=400
-86062.639 [WORKER  ] T2 R0 failed (err=16) retry=400 yield=400
-86062.726 [WORKER  ] T1 R2 failed (err=16) retry=300 yield=300
-86063.762 [WORKER  ] T0 R1 failed (err=16) retry=500 yield=500
-86063.888 [WORKER  ] T1 R2 failed (err=16) retry=400 yield=400
-86063.954 [WORKER  ] T2 R0 failed (err=16) retry=500 yield=500
-86065.023 [WORKER  ] T1 R2 failed (err=16) retry=500 yield=500
-86065.241 [WORKER  ] T2 R0 failed (err=16) retry=600 yield=600
-86065.437 [WORKER  ] T0 R1 failed (err=16) retry=600 yield=600
-86066.414 [WORKER  ] T2 R0 failed (err=16) retry=700 yield=700
-86066.506 [WORKER  ] T1 R2 failed (err=16) retry=600 yield=600
-86066.624 [WORKER  ] T0 R1 failed (err=16) retry=700 yield=700
-86067.644 [WORKER  ] T2 R0 failed (err=16) retry=800 yield=800
-86067.769 [WORKER  ] T1 R2 failed (err=16) retry=700 yield=700
-86067.834 [WORKER  ] T0 R1 failed (err=16) retry=800 yield=800
-86068.914 [WORKER  ] T0 R1 failed (err=16) retry=900 yield=900
-86068.995 [WORKER  ] T2 R0 failed (err=16) retry=900 yield=900
-86069.054 [WORKER  ] T1 R2 failed (err=16) retry=800 yield=800
-86069.944 [WORKER  ] T0 R1 failed (err=16) retry=1000 yield=1000
-86070.234 [WORKER  ] T1 R2 failed (err=16) retry=900 yield=900
-86070.327 [WORKER  ] T2 R0 failed (err=16) retry=1000 yield=1000
-86071.191 [WORKER  ] T0 R1 failed (err=16) retry=1100 yield=1100
-86071.425 [WORKER  ] T1 R2 failed (err=16) retry=1000 yield=1000
-86071.716 [WORKER  ] T2 R0 failed (err=16) retry=1100 yield=1100
-86072.478 [WORKER  ] T0 R1 failed (err=16) retry=1200 yield=1200
-86072.781 [WORKER  ] T2 R0 failed (err=16) retry=1200 yield=1200
-86072.869 [WORKER  ] T1 R2 failed (err=16) retry=1100 yield=1100
-86073.645 [WORKER  ] T0 R1 failed (err=16) retry=1300 yield=1300
-86073.900 [WORKER  ] T2 R0 failed (err=16) retry=1300 yield=1300
-86074.061 [WORKER  ] T1 R2 failed (err=16) retry=1200 yield=1200
-86074.811 [WORKER  ] T0 R1 failed (err=16) retry=1400 yield=1400
-86075.076 [WORKER  ] T2 R0 failed (err=16) retry=1400 yield=1400
-86075.254 [WORKER  ] T1 R2 failed (err=16) retry=1300 yield=1300
-86075.990 [WORKER  ] T0 R1 failed (err=16) retry=1500 yield=1500
-86076.318 [WORKER  ] T1 R2 failed (err=16) retry=1400 yield=1400
-86076.400 [WORKER  ] T2 R0 failed (err=16) retry=1500 yield=1500
-86077.213 [WORKER  ] T0 R1 failed (err=16) retry=1600 yield=1600
-86077.420 [WORKER  ] T1 R2 failed (err=16) retry=1500 yield=1500
-86077.536 [WORKER  ] T2 R0 failed (err=16) retry=1600 yield=1600
-86078.674 [WORKER  ] T0 R1 failed (err=16) retry=1700 yield=1700
-86078.965 [WORKER  ] T1 R2 failed (err=16) retry=1600 yield=1600
-86078.986 [WORKER  ] T2 R0 failed (err=16) retry=1700 yield=1700
-86080.653 [WORKER  ] T1 R2 failed (err=16) retry=1700 yield=1700
-86080.681 [WORKER  ] T2 R0 failed (err=16) retry=1800 yield=1800
-86080.723 [WORKER  ] T0 R1 failed (err=16) retry=1800 yield=1800
-86081.745 [WORKER  ] T2 R0 failed (err=16) retry=1900 yield=1900
-86081.805 [WORKER  ] T1 R2 failed (err=16) retry=1800 yield=1800
-86081.820 [WORKER  ] T0 R1 failed (err=16) retry=1900 yield=1900
-86082.848 [WORKER  ] T1 R2 failed (err=16) retry=1900 yield=1900
-86082.927 [WORKER  ] T0 R1 failed (err=16) retry=2000 yield=2000
-86083.006 [WORKER  ] T2 R0 failed (err=16) retry=2000 yield=2000
-86084.186 [WORKER  ] T0 R1 failed (err=16) retry=2100 yield=2100
-86084.226 [WORKER  ] T1 R2 failed (err=16) retry=2000 yield=2000
-86084.293 [WORKER  ] T2 R0 failed (err=16) retry=2100 yield=2100
-86085.335 [WORKER  ] T0 R1 failed (err=16) retry=2200 yield=2200
-86085.383 [WORKER  ] T2 R0 failed (err=16) retry=2200 yield=2200
-86085.409 [WORKER  ] T1 R2 failed (err=16) retry=2100 yield=2100
-86086.444 [WORKER  ] T0 R1 failed (err=16) retry=2300 yield=2300
-86086.496 [WORKER  ] T2 R0 failed (err=16) retry=2300 yield=2300
-86086.659 [WORKER  ] T1 R2 failed (err=16) retry=2200 yield=2200
-86086.938 [DETECTOR] Livelock confirmed after 3 idle polls
-86087.565 [RELEASE ] T0 released R0
-86087.608 [ACQUIRE ] T2 acquired R0
-86087.654 [RELEASE ] T2 released R0
-86087.688 [RELEASE ] T2 released R2
-86087.738 [ACQUIRE ] T1 acquired R2
-86087.760 [RELEASE ] T1 released R2
-86087.789 [RELEASE ] T1 released R1
+Enter the .dlo file path (or 'q' to exit): scenarios/circular_bounded_retry.dlo
+20596.939 [ACQUIRE ] T1 acquired R1
+20597.095 [ACQUIRE ] T0 acquired R0
+20597.376 [ACQUIRE ] T3 acquired R3
+20597.440 [ACQUIRE ] T2 acquired R2
+20603.049 [RELEASE ] T3 released R3
+20608.859 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1 yield=1)
+20608.908 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=100 yield=100)
+20608.924 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1 yield=1)
+20608.939 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=100 yield=100)
+20608.952 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1 yield=1)
+20608.969 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=100 yield=100)
+20609.995 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=200 yield=200)
+20610.042 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=200 yield=200)
+20610.096 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=200 yield=200)
+20611.141 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=300 yield=300)
+20611.255 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=300 yield=300)
+20611.292 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=300 yield=300)
+20612.278 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=400 yield=400)
+20612.393 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=400 yield=400)
+20612.459 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=400 yield=400)
+20613.445 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=500 yield=500)
+20613.548 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=500 yield=500)
+20613.615 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=500 yield=500)
+20614.851 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=600 yield=600)
+20614.886 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=600 yield=600)
+20614.899 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=600 yield=600)
+20615.946 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=700 yield=700)
+20615.975 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=700 yield=700)
+20615.987 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=700 yield=700)
+20618.307 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=800 yield=800)
+20618.527 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=800 yield=800)
+20618.625 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=800 yield=800)
+20619.584 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=900 yield=900)
+20619.680 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=900 yield=900)
+20619.714 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=900 yield=900)
+20620.674 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1000 yield=1000)
+20620.780 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1000 yield=1000)
+20621.206 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1000 yield=1000)
+20621.775 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1100 yield=1100)
+20621.876 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1100 yield=1100)
+20622.292 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1100 yield=1100)
+20622.912 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1200 yield=1200)
+20623.031 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1200 yield=1200)
+20623.407 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1200 yield=1200)
+20624.511 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1300 yield=1300)
+20624.554 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1300 yield=1300)
+20624.804 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1300 yield=1300)
+20626.104 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1400 yield=1400)
+20626.132 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1400 yield=1400)
+20626.144 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1400 yield=1400)
+20627.191 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1500 yield=1500)
+20627.620 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1500 yield=1500)
+20627.953 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1500 yield=1500)
+20628.284 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1600 yield=1600)
+20628.711 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1600 yield=1600)
+20629.037 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1600 yield=1600)
+20629.368 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1700 yield=1700)
+20629.803 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1700 yield=1700)
+20630.166 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1700 yield=1700)
+20630.510 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1800 yield=1800)
+20630.914 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1800 yield=1800)
+20631.261 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1800 yield=1800)
+20631.586 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=1900 yield=1900)
+20632.154 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=1900 yield=1900)
+20633.634 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=1900 yield=1900)
+20633.647 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=2000 yield=2000)
+20634.698 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=2100 yield=2100)
+20634.725 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=2000 yield=2000)
+20634.738 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=2000 yield=2000)
+20635.784 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=2100 yield=2100)
+20635.811 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=2200 yield=2200)
+20635.823 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=2100 yield=2100)
+20636.870 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=2200 yield=2200)
+20636.897 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=2300 yield=2300)
+20636.910 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=2200 yield=2200)
+20637.957 [WORKER  ] T0 retrying to acquire R1 (err=16 retry=2300 yield=2300)
+20637.986 [WORKER  ] T2 retrying to acquire R0 (err=16 retry=2400 yield=2400)
+20638.457 [WORKER  ] T1 retrying to acquire R2 (err=16 retry=2300 yield=2300)
+20638.773 [DETECTOR] Livelock confirmed after 3 idle polls
+20639.039 [RELEASE ] T2 released R2
+20639.094 [RELEASE ] T0 released R0
+20639.541 [ACQUIRE ] T1 acquired R2
+20639.561 [RELEASE ] T1 released R2
+20639.567 [RELEASE ] T1 released R1
 Completed result: livelock
-Enter the .dlo file path (or 'q' to exit): 
-
+Enter the .dlo file path (or 'q' to exit): q
+Goodbye user =w=
 ```
+
 </details>
 
 ## Scenarios
